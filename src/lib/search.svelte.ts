@@ -1,0 +1,57 @@
+import { SvelteSet } from 'svelte/reactivity'
+import { searchFiles, type SearchOpts, type SearchResult } from './api'
+
+/** Find-in-Files state for one window (kept while the sidebar switches tabs). */
+export class SearchState {
+  query = $state('')
+  opts = $state<SearchOpts>({ caseSensitive: false, wholeWord: false, regex: false })
+  result = $state<SearchResult | null>(null)
+  loading = $state(false)
+  error = $state<string | null>(null)
+  collapsed = new SvelteSet<string>()
+  /** Bumped to ask the panel to focus its input. */
+  focusRequest = $state(0)
+
+  #timer = 0
+  #files: () => string[]
+
+  constructor(files: () => string[]) {
+    this.#files = files
+  }
+
+  schedule(delay = 180) {
+    clearTimeout(this.#timer)
+    this.#timer = window.setTimeout(() => void this.run(), delay)
+  }
+
+  async run() {
+    clearTimeout(this.#timer)
+    const q = this.query
+    if (!q.trim()) {
+      this.result = null
+      this.error = null
+      this.loading = false
+      return
+    }
+    this.loading = true
+    try {
+      const r = await searchFiles(this.#files(), q, $state.snapshot(this.opts))
+      if (r === null || q !== this.query) return // superseded
+      this.result = r
+      this.error = null
+      this.collapsed.clear()
+    } catch (e) {
+      if (q === this.query) {
+        this.error = String(e)
+        this.result = null
+      }
+    } finally {
+      if (q === this.query) this.loading = false
+    }
+  }
+
+  toggle(key: keyof SearchOpts) {
+    this.opts = { ...this.opts, [key]: !this.opts[key] }
+    void this.run()
+  }
+}

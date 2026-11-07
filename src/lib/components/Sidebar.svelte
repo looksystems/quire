@@ -1,0 +1,149 @@
+<script lang="ts">
+  import type { Entry, LineMatch } from '../api'
+  import type { SearchState } from '../search.svelte'
+  import SearchPanel from './SearchPanel.svelte'
+  import type { FileIndexState, TreeState } from '../workspace.svelte'
+  import { basename, displayName, relative } from '../paths'
+  import TreeNode from './TreeNode.svelte'
+
+  export type SidebarMode = 'files' | 'outline' | 'search'
+
+  export interface OutlineItem {
+    level: number
+    text: string
+    id: string
+  }
+
+  interface Props {
+    tree: TreeState
+    index: FileIndexState
+    mode: SidebarMode
+    outline: OutlineItem[]
+    activeHeading: string | null
+    activeFile: string | null
+    onmode: (m: SidebarMode) => void
+    onopen: (path: string, e: MouseEvent) => void
+    oncontext: (entry: Entry, e: MouseEvent) => void
+    onheading: (id: string) => void
+    onopenfolder: () => void
+    search: SearchState
+    onsearchopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
+    /** Pointer down on a file row: may become a drag onto a pane. */
+    ondragfile: (path: string, e: PointerEvent) => void
+  }
+
+  let {
+    tree,
+    index,
+    mode,
+    outline,
+    activeHeading,
+    activeFile,
+    onmode,
+    onopen,
+    oncontext,
+    onheading,
+    onopenfolder,
+    search,
+    onsearchopen,
+    ondragfile,
+  }: Props = $props()
+
+  let filter = $state('')
+
+  const rootEntries = $derived(
+    tree.root
+      ? (tree.children.get(tree.root) ?? []).filter((e) => !e.is_dir || !index.mdDirs || index.mdDirs.has(e.path))
+      : [],
+  )
+
+  const filtered = $derived.by(() => {
+    const q = filter.trim().toLowerCase()
+    if (!q) return []
+    return index.markdownFiles.filter((f) => relative(tree.root, f).toLowerCase().includes(q)).slice(0, 300)
+  })
+
+  let outlineEl: HTMLElement | undefined = $state()
+
+  // Keep the active heading visible in the outline as the document scrolls.
+  $effect(() => {
+    if (!activeHeading || !outlineEl) return
+    const el = outlineEl.querySelector<HTMLElement>(`[data-id="${CSS.escape(activeHeading)}"]`)
+    el?.scrollIntoView({ block: 'nearest' })
+  })
+
+  const minLevel = $derived(outline.length ? Math.min(...outline.map((o) => o.level)) : 1)
+</script>
+
+<aside class="sidebar">
+  <div class="sidebar-head">
+    <div class="segmented" role="tablist">
+      <button role="tab" aria-selected={mode === 'files'} class:on={mode === 'files'} onclick={() => onmode('files')} title="Files (⇧⌘E)">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.75 3.5c0-.69.56-1.25 1.25-1.25h3.2l1.5 1.5H13c.69 0 1.25.56 1.25 1.25v6.75c0 .69-.56 1.25-1.25 1.25H3c-.69 0-1.25-.56-1.25-1.25z" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
+        Files
+      </button>
+      <button role="tab" aria-selected={mode === 'outline'} class:on={mode === 'outline'} onclick={() => onmode('outline')} title="Outline (⇧⌘L)">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M5 8h8.5M7.5 12h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg>
+        Outline
+      </button>
+      <button role="tab" aria-selected={mode === 'search'} class:on={mode === 'search'} onclick={() => onmode('search')} title="Find in Files (⇧⌘F)">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg>
+        Search
+      </button>
+    </div>
+  </div>
+
+  {#if mode === 'files'}
+    {#if tree.root}
+      <div class="folder-name" title={tree.root}>{basename(tree.root)}</div>
+      <div class="filter">
+        <input type="search" placeholder="Filter" bind:value={filter} spellcheck="false" autocomplete="off" />
+      </div>
+      <div class="tree" role="tree">
+        {#if filter.trim()}
+          {#each filtered as f (f)}
+            <button class="tree-row flat" class:active={activeFile === f} onclick={(e) => onopen(f, e)} title={f}
+              onpointerdown={(e) => ondragfile(f, e)}
+              oncontextmenu={(e) => { e.preventDefault(); oncontext({ name: basename(f), path: f, is_dir: false }, e) }}>
+              <span class="name">{displayName(f)}</span>
+              <span class="hint">{relative(tree.root, f).split('/').slice(0, -1).join('/')}</span>
+            </button>
+          {:else}
+            <div class="tree-empty">No matches</div>
+          {/each}
+        {:else}
+          {#each rootEntries as entry (entry.path)}
+            <TreeNode {entry} depth={0} {tree} mdDirs={index.mdDirs} active={activeFile} {onopen} {oncontext} {ondragfile} />
+          {:else}
+            <div class="tree-empty">No markdown files</div>
+          {/each}
+        {/if}
+      </div>
+    {:else}
+      <div class="sidebar-empty">
+        <p>No folder open</p>
+        <button class="btn" onclick={onopenfolder}>Open Folder…</button>
+      </div>
+    {/if}
+  {:else if mode === 'search'}
+    {#if tree.root}
+      <SearchPanel {search} root={tree.root} onopen={onsearchopen} />
+    {:else}
+      <div class="sidebar-empty"><p>Open a folder to search its notes</p><button class="btn" onclick={onopenfolder}>Open Folder…</button></div>
+    {/if}
+  {:else}
+    <nav class="outline" bind:this={outlineEl}>
+      {#each outline as item (item.id)}
+        <button
+          class="outline-item"
+          class:active={activeHeading === item.id}
+          data-id={item.id}
+          style:padding-left="{12 + (item.level - minLevel) * 14}px"
+          onclick={() => onheading(item.id)}
+          title={item.text}>{item.text}</button>
+      {:else}
+        <div class="tree-empty">No headings</div>
+      {/each}
+    </nav>
+  {/if}
+</aside>

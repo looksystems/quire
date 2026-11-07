@@ -1,0 +1,32 @@
+import type { OutlineItem } from './components/Sidebar.svelte'
+
+/** Reactive state for one document pane; outlives the component that renders it. */
+export class PaneState {
+  readonly id: string
+  file = $state<string | null>(null)
+  error = $state<string | null>(null)
+  loading = $state(false)
+  outline = $state<OutlineItem[]>([])
+  activeHeading = $state<string | null>(null)
+  canBack = $state(false)
+  canForward = $state(false)
+  /** Showing the raw Markdown instead of the rendered note. */
+  source = $state(false)
+
+  history: { path: string; scroll: number }[] = []
+  historyIndex = -1
+
+  constructor(id: string) {
+    this.id = id
+  }
+
+  syncHistoryFlags() {
+    this.canBack = this.historyIndex > 0
+    this.canForward = this.historyIndex < this.history.length - 1
+  }
+}
+
+/** Last scroll position per note, for this window (returning to a note resumes there). */
+export const lastScroll = new Map<string, number>()
+
+export type OpenWhere = 'here' | 'tab' | 'window' | 'right' | 'down'

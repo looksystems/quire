@@ -1,0 +1,136 @@
+use std::cmp::Ordering;
+use std::path::Path;
+
+use ignore::WalkBuilder;
+use serde::Serialize;
+
+const MARKDOWN_EXTS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "mdwn"];
+const MAX_INDEX: usize = 50_000;
+
+pub fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| MARKDOWN_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+#[derive(Serialize)]
+pub struct Entry {
+    name: String,
+    path: String,
+    is_dir: bool,
+}
+
+fn walker(root: &str, show_hidden: bool) -> WalkBuilder {
+    let mut b = WalkBuilder::new(root);
+    b.hidden(!show_hidden)
+        .git_ignore(true)
+        .git_global(true)
+        .git_exclude(true)
+        .require_git(false)
+        .follow_links(false);
+    b
+}
+
+/// Natural, case-insensitive ordering so "Note 2" sorts before "Note 10".
+fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (a.peek(), b.peek()) {
+            (None, None) => return Ordering::Equal,
+            (None, _) => return Ordering::Less,
+            (_, None) => return Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let mut na = String::new();
+                while let Some(c) = a.peek().filter(|c| c.is_ascii_digit()) {
+                    na.push(*c);
+                    a.next();
+                }
+                let mut nb = String::new();
+                while let Some(c) = b.peek().filter(|c| c.is_ascii_digit()) {
+                    nb.push(*c);
+                    b.next();
+                }
+                let (ta, tb) = (na.trim_start_matches('0'), nb.trim_start_matches('0'));
+                let ord = ta.len().cmp(&tb.len()).then_with(|| ta.cmp(tb));
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            (Some(x), Some(y)) => {
+                let ord = x.to_lowercase().cmp(y.to_lowercase());
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+                a.next();
+                b.next();
+            }
+        }
+    }
+}
+
+/// One level of a directory: sub-directories and markdown files.
+#[tauri::command]
+pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<Entry>, String> {
+    let mut out: Vec<Entry> = walker(&path, show_hidden)
+        .max_depth(Some(1))
+        .build()
+        .filter_map(Result::ok)
+        .filter(|e| e.depth() == 1)
+        .filter_map(|e| {
+            let p = e.path();
+            let is_dir = p.is_dir();
+            if !is_dir && !is_markdown(p) {
+                return None;
+            }
+            Some(Entry {
+                name: e.file_name().to_string_lossy().into_owned(),
+                path: p.to_string_lossy().into_owned(),
+                is_dir,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| natural_cmp(&a.name, &b.name)));
+    Ok(out)
+}
+
+#[derive(Serialize)]
+pub struct FileIndex {
+    files: Vec<String>,
+    truncated: bool,
+}
+
+/// Every non-ignored file under `root` (markdown, images, attachments).
+/// Used for wikilink resolution, quick open and pruning empty folders.
+#[tauri::command]
+pub async fn list_files(root: String, show_hidden: bool) -> Result<FileIndex, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut files = Vec::new();
+        let mut truncated = false;
+        for e in walker(&root, show_hidden).build().filter_map(Result::ok) {
+            if e.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                if files.len() >= MAX_INDEX {
+                    truncated = true;
+                    break;
+                }
+                files.push(e.path().to_string_lossy().into_owned());
+            }
+        }
+        FileIndex { files, truncated }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn read_text(path: String) -> Result<String, String> {
+    let bytes = tokio_read(&path).await?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+async fn tokio_read(path: &str) -> Result<Vec<u8>, String> {
+    let path = path.to_string();
+    tauri::async_runtime::spawn_blocking(move || std::fs::read(&path).map_err(|e| format!("{path}: {e}")))
+        .await
+        .map_err(|e| e.to_string())?
+}

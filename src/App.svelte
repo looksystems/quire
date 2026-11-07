@@ -1,0 +1,1007 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte'
+  import { SvelteMap } from 'svelte/reactivity'
+  import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+  import { getCurrentWebview } from '@tauri-apps/api/webview'
+  import { Menu } from '@tauri-apps/api/menu'
+  import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
+  import { exportHtml, preparePrint, richTextBlobs } from './lib/export'
+  import { revealItemInDir } from '@tauri-apps/plugin-opener'
+
+  import Sidebar, { type SidebarMode } from './lib/components/Sidebar.svelte'
+  import CommandPalette, { type PaletteCommand } from './lib/components/CommandPalette.svelte'
+  import { SearchState } from './lib/search.svelte'
+  import { settings } from './lib/settings.svelte'
+  import Pane from './lib/components/Pane.svelte'
+  import QuickOpen from './lib/components/QuickOpen.svelte'
+  import Welcome from './lib/components/Welcome.svelte'
+  import { listen } from '@tauri-apps/api/event'
+  import ThemeButton from './lib/components/ThemeButton.svelte'
+  import {
+    addRecent as storeRecent,
+    applyAppearance,
+    clearRecent,
+    getAppearance,
+    getRecent,
+    exportPdf,
+    makeDefaultApp,
+    getLinkPreviewsAuto,
+    printWindow,
+    readText,
+    writeTextFile,
+    menuAction,
+    openLocal,
+    openSettings,
+    saveSession,
+    setLinkPreviewsAuto,
+    removeRecent,
+    openWindow,
+    pathKind,
+    resolvePath,
+    setAppearance,
+    setWindowEmpty,
+    watchPaths,
+    type Appearance,
+    type Entry,
+    type LineMatch,
+    type Recent,
+    type SessionState,
+  } from './lib/api'
+  import { PaneState, type OpenWhere } from './lib/pane.svelte'
+  import {
+    computeLayout,
+    isLayout,
+    newId,
+    paneOrder,
+    remapIds,
+    removePane,
+    setRatio,
+    single,
+    splitPane,
+    type Divider,
+    type LayoutNode,
+  } from './lib/layout'
+  import { FileIndexState, TreeState } from './lib/workspace.svelte'
+  import { MD_EXTS, basename, dirname, displayName, isMarkdown, isUnder, join } from './lib/paths'
+
+  const win = getCurrentWebviewWindow()
+
+  // ---------- persisted preferences ----------
+  function pref<T>(key: string, fallback: T): T {
+    try {
+      const v = localStorage.getItem('quire:' + key)
+      return v === null ? fallback : (JSON.parse(v) as T)
+    } catch {
+      return fallback
+    }
+  }
+  function save(key: string, v: unknown) {
+    try {
+      localStorage.setItem('quire:' + key, JSON.stringify(v))
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // A single file opened from Finder / the command line starts without the sidebar,
+  // without changing the saved preference (until the user shows it again).
+  let sidebarAutoHidden = !!window.__QUIRE_INIT__?.hideSidebar
+  let sidebarVisible = $state(sidebarAutoHidden ? false : pref('sidebarVisible', true))
+  let sidebarWidth = $state(pref('sidebarWidth', 260))
+  const MODES: SidebarMode[] = ['files', 'outline', 'search']
+  const validMode = (m: unknown): SidebarMode => (MODES.includes(m as SidebarMode) ? (m as SidebarMode) : 'files')
+  let sidebarMode = $state<SidebarMode>(validMode(pref('sidebarMode', 'files')))
+  let zoom = $state(pref('zoom', 1))
+  let readable = $state(pref('readable', true))
+  /** Shared across windows; lives in the Rust side so File ▸ Open Recent can show it. */
+  let recent = $state<Recent[]>([])
+  let appearance = $state<Appearance>(window.__QUIRE_INIT__?.appearance ?? 'system')
+
+  function cycleAppearance() {
+    const order: Appearance[] = ['system', 'light', 'dark']
+    void setAppearance(order[(order.indexOf(appearance) + 1) % order.length])
+  }
+
+  $effect(() => {
+    const visible = sidebarVisible
+    if (sidebarAutoHidden) {
+      if (!visible) return
+      sidebarAutoHidden = false
+    }
+    save('sidebarVisible', visible)
+  })
+  $effect(() => save('sidebarWidth', sidebarWidth))
+  $effect(() => save('sidebarMode', sidebarMode))
+  $effect(() => save('zoom', zoom))
+  $effect(() => save('readable', readable))
+
+  // ---------- workspace + panes ----------
+  const tree = new TreeState()
+  const index = new FileIndexState()
+  let root = $state<string | null>(null)
+  let quickOpen = $state(false)
+  let palette = $state(false)
+  let paletteLinkPreviews = $state(false)
+  let dragging = $state(false)
+  const search = new SearchState(() => index.markdownFiles)
+
+  // ---------- toast ----------
+  let toast = $state<string | null>(null)
+  let toastTimer = 0
+  function notify(msg: string) {
+    toast = msg
+    clearTimeout(toastTimer)
+    toastTimer = window.setTimeout(() => (toast = null), 2600)
+  }
+
+  // ---------- print / export ----------
+
+  function activeArticle(): HTMLElement | null {
+    return active.file ? (view()?.article() ?? null) : null
+  }
+
+  const stemOf = (p: string) => basename(p).replace(/\.[^.]+$/, '')
+
+  async function printNote() {
+    const article = activeArticle()
+    if (!article || !active.file) return
+    preparePrint(article, stemOf(active.file))
+    await tick()
+    await printWindow()
+  }
+
+  async function exportNotePdf() {
+    const article = activeArticle()
+    if (!article || !active.file) return
+    const path = await saveDialog({
+      defaultPath: join(dirname(active.file), stemOf(active.file) + '.pdf'),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    })
+    if (!path) return
+    preparePrint(article, stemOf(active.file))
+    await tick()
+    await exportPdf(path)
+    notify(`Exported ${basename(path)}`)
+  }
+
+  async function exportNoteHtml() {
+    const article = activeArticle()
+    if (!article || !active.file) return
+    const path = await saveDialog({
+      defaultPath: join(dirname(active.file), stemOf(active.file) + '.html'),
+      filters: [{ name: 'HTML', extensions: ['html', 'htm'] }],
+    })
+    if (!path) return
+    await writeTextFile(path, await exportHtml(article, stemOf(active.file)))
+    notify(`Exported ${basename(path)}`)
+  }
+
+  async function copyRich() {
+    const article = activeArticle()
+    if (!article) return
+    const { html, text } = await richTextBlobs(article)
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) }),
+    ])
+    notify('Copied note as rich text')
+  }
+
+  async function copyMarkdown() {
+    if (!active.file) return
+    await navigator.clipboard.writeText(await readText(active.file))
+    notify('Copied note as Markdown')
+  }
+
+  const firstId = newId('pane')
+  const panes = new SvelteMap<string, PaneState>([[firstId, new PaneState(firstId)]])
+  const views: Record<string, Pane> = {}
+  let layout = $state<LayoutNode>(single(firstId))
+  let activeId = $state(firstId)
+
+  const computed = $derived(computeLayout(layout))
+  const order = $derived(paneOrder(layout))
+  const active = $derived(panes.get(activeId)!)
+  const openFiles = $derived([...new Set([...panes.values()].map((p) => p.file).filter((f): f is string => !!f))])
+  const isEmpty = $derived(!root && openFiles.length === 0)
+
+  /** The focused pane's component API. */
+  const view = () => views[activeId]
+
+  $effect(() => {
+    const file = active?.file
+    void win.setTitle(file ? basename(file) : root ? basename(root) : 'Quire')
+  })
+
+  $effect(() => {
+    void setWindowEmpty(isEmpty)
+  })
+
+  $effect(() => {
+    void watchPaths(root, openFiles)
+  })
+
+  function cornerOf(id: string) {
+    const r = computed.panes.get(id)
+    const top = !!r && r.y < 0.001
+    const right = !!r && r.x + r.w > 0.999
+    return { topLeft: top && r!.x < 0.001, topRight: top && right, bottomRight: right && !!r && r.y + r.h > 0.999 }
+  }
+
+  /** The theme button lives in the bottom-right pane's status bar; if that isn't showing, in the top-right header. */
+  const themeInStatus = $derived.by(() => {
+    const owner = order.find((id) => cornerOf(id).bottomRight)
+    return owner && settings.current.statusBar && panes.get(owner)?.file ? owner : null
+  })
+
+  // ---------- pane operations ----------
+
+  async function split(dir: 'right' | 'down', path?: string, anchor?: string, before = false) {
+    const source = active
+    const id = newId('pane')
+    panes.set(id, new PaneState(id))
+    layout = splitPane(layout, activeId, dir === 'right' ? 'row' : 'column', id, before)
+    activeId = id
+    await tick()
+    const file = path ?? source?.file
+    if (file) {
+      const scrollTop = path ? undefined : views[source.id]?.getScroll()
+      await views[id].load(file, { anchor, scrollTop })
+    }
+  }
+
+  /**
+   * Close a pane. With several, it goes away; the last one closes its note and,
+   * per Settings, stays blank or returns the window to the start screen.
+   * Returns false when there was nothing to close (so ⌘W closes the window).
+   */
+  function closePane(id: string): boolean {
+    if (order.length <= 1) {
+      const toWelcome = settings.current.closeLastPane === 'welcome'
+      if (!panes.get(id)?.file && !(toWelcome && root)) return false
+      views[id]?.clear()
+      if (toWelcome) {
+        void setRoot(null)
+        search.query = ''
+        search.result = null
+      }
+      return true
+    }
+    const i = order.indexOf(id)
+    const next = layout ? removePane(layout, id) : null
+    if (!next) return false
+    layout = next
+    panes.delete(id)
+    delete views[id]
+    if (activeId === id) {
+      const remaining = paneOrder(next)
+      activeId = remaining[Math.max(0, Math.min(i - 1, remaining.length - 1))]
+    }
+    return true
+  }
+
+  function focusPane(delta: number) {
+    const i = order.indexOf(activeId)
+    activeId = order[(i + delta + order.length) % order.length]
+  }
+
+  async function openIn(path: string, where: OpenWhere, anchor?: string) {
+    if (where === 'tab') await openWindow({ folder: root, file: path, anchor, tab: true })
+    else if (where === 'window') await openWindow({ folder: root, file: path, anchor, tab: false })
+    else if (where === 'right' || where === 'down') await split(where, path, anchor)
+    else await view().load(path, { anchor })
+  }
+
+  function startSplitDrag(e: PointerEvent, d: Divider) {
+    const container = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect()
+    const move = (ev: PointerEvent) => {
+      const ratio =
+        d.dir === 'row'
+          ? (ev.clientX - container.left - d.rect.x * container.width) / (d.rect.w * container.width)
+          : (ev.clientY - container.top - d.rect.y * container.height) / (d.rect.h * container.height)
+      layout = setRatio(layout, d.id, Math.max(0.12, Math.min(0.88, ratio)))
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.classList.remove('resizing', 'resizing-v')
+    }
+    document.body.classList.add(d.dir === 'row' ? 'resizing' : 'resizing-v')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  function addRecent(path: string, kind: Recent['kind']) {
+    if (recent[0]?.path === path && recent[0]?.kind === kind) return
+    void storeRecent(path, kind)
+  }
+
+  // ---------- opening things ----------
+
+  async function setRoot(path: string | null) {
+    root = path
+    tree.setRoot(path)
+    index.clear()
+    if (path) {
+      addRecent(path, 'folder')
+      await index.load(path, tree.showHidden).catch(() => {})
+    }
+  }
+
+  function onPaneLoaded(id: string, path: string) {
+    addRecent(path, 'file')
+    if (id === activeId) void tree.reveal(path)
+  }
+
+  async function autoOpenIndex() {
+    if (!root || active.file) return
+    const candidates = ['README.md', 'readme.md', 'Readme.md', 'index.md', 'INDEX.md']
+    for (const c of candidates) {
+      const p = join(root, c)
+      if (index.files.includes(p)) {
+        await view().load(p)
+        return
+      }
+    }
+  }
+
+  async function loadRecent() {
+    recent = await getRecent()
+    // One-time move of recents kept in localStorage by earlier versions.
+    const legacy = pref<Recent[] | null>('recent', null)
+    if (legacy?.length) {
+      for (const r of [...legacy].reverse()) await storeRecent(r.path, r.kind)
+      try {
+        localStorage.removeItem('quire:recent')
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  async function openRecent(r: Recent, newTab: boolean) {
+    if ((await pathKind(r.path)) === 'missing') {
+      await removeRecent(r.path)
+      return
+    }
+    await (r.kind === 'folder' ? openFolderSmart(r.path, newTab) : openFileSmart(r.path, newTab))
+  }
+
+  /** Open a file from a dialog / drop / recents: reuse this window when it makes sense. */
+  async function openFileSmart(path: string, newTab = false) {
+    if (newTab) {
+      await openWindow({ folder: root && isUnder(path, root) ? root : dirname(path), file: path, tab: true })
+    } else if (root && isUnder(path, root)) {
+      await view().load(path)
+    } else if (isEmpty) {
+      await setRoot(dirname(path))
+      await view().load(path)
+    } else {
+      await openWindow({ folder: dirname(path), file: path, tab: true })
+    }
+  }
+
+  async function openFolderSmart(path: string, newTab = false) {
+    if (isEmpty && !newTab) {
+      await setRoot(path)
+      sidebarVisible = true
+      sidebarMode = 'files'
+      await autoOpenIndex()
+    } else {
+      await openWindow({ folder: path, tab: true })
+    }
+  }
+
+  async function chooseFile() {
+    const picked = await openDialog({
+      multiple: false,
+      directory: false,
+      defaultPath: root ?? undefined,
+      filters: [{ name: 'Markdown', extensions: [...MD_EXTS] }],
+    })
+    if (typeof picked === 'string') await openFileSmart(await resolvePath(picked))
+  }
+
+  async function chooseFolder() {
+    const picked = await openDialog({ multiple: false, directory: true, defaultPath: root ?? undefined })
+    if (typeof picked === 'string') await openFolderSmart(await resolvePath(picked))
+  }
+
+  function openFromSidebar(path: string, e: MouseEvent) {
+    if (e.metaKey) void openIn(path, 'tab')
+    else if (e.altKey) void openIn(path, 'right')
+    else if (path !== active.file) void view().load(path)
+  }
+
+  async function sidebarContext(entry: Entry) {
+    const items = entry.is_dir
+      ? [
+          { id: 'tab', text: 'Open Folder in New Tab', action: () => openWindow({ folder: entry.path, tab: true }) },
+          { id: 'win', text: 'Open Folder in New Window', action: () => openWindow({ folder: entry.path, tab: false }) },
+        ]
+      : [
+          { id: 'open', text: 'Open', action: () => view().load(entry.path) },
+          { id: 'right', text: 'Open to the Right', action: () => openIn(entry.path, 'right') },
+          { id: 'down', text: 'Open Below', action: () => openIn(entry.path, 'down') },
+          { id: 'tab', text: 'Open in New Tab', action: () => openWindow({ folder: root, file: entry.path, tab: true }) },
+          { id: 'win', text: 'Open in New Window', action: () => openWindow({ folder: root, file: entry.path, tab: false }) },
+          { id: 'ext', text: 'Open in Default App', action: () => openLocal(entry.path) },
+        ]
+    const menu = await Menu.new({
+      items: [
+        ...items,
+        { item: 'Separator' as const },
+        { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(entry.path) },
+        { id: 'copy', text: 'Copy Path', action: () => navigator.clipboard.writeText(entry.path) },
+      ],
+    })
+    await menu.popup()
+  }
+
+  // ---------- menu commands ----------
+
+  async function command(id: string) {
+    switch (id) {
+      case 'new_tab':
+        return openWindow({ folder: root, tab: true })
+      case 'open_file':
+        return chooseFile()
+      case 'open_folder':
+        return chooseFolder()
+      case 'quick_open':
+        if (root) quickOpen = true
+        return
+      case 'reveal':
+        if (active.file || root) await revealItemInDir((active.file ?? root)!)
+        return
+      case 'open_external':
+        if (active.file) await openLocal(active.file)
+        return
+      case 'find':
+        return view().openFind()
+      case 'find_next':
+        return view().findNext(1)
+      case 'find_prev':
+        return view().findNext(-1)
+      case 'find_in_files': {
+        if (!root) return
+        const sel = window.getSelection()?.toString().trim()
+        if (sel && !sel.includes('\n') && sel.length < 200) {
+          search.query = sel
+          void search.run()
+        }
+        sidebarVisible = true
+        sidebarMode = 'search'
+        search.focusRequest++
+        return
+      }
+      case 'toggle_source':
+        return view()?.toggleSource()
+      case 'print':
+        return printNote()
+      case 'export_pdf':
+        return exportNotePdf().catch((e) => notify(`Export failed: ${e}`))
+      case 'export_html':
+        return exportNoteHtml().catch((e) => notify(`Export failed: ${e}`))
+      case 'copy_rich':
+        return copyRich().catch((e) => notify(`Copy failed: ${e}`))
+      case 'copy_markdown':
+        return copyMarkdown().catch((e) => notify(`Copy failed: ${e}`))
+      case 'command_palette':
+        paletteLinkPreviews = await getLinkPreviewsAuto()
+        quickOpen = false
+        palette = true
+        return
+      case 'split_right':
+        return split('right')
+      case 'split_down':
+        return split('down')
+      case 'focus_next_pane':
+        return focusPane(1)
+      case 'focus_prev_pane':
+        return focusPane(-1)
+      case 'close':
+        if (!closePane(activeId)) await win.close()
+        return
+      case 'toggle_sidebar':
+        sidebarVisible = !sidebarVisible
+        return
+      case 'show_files':
+        sidebarVisible = true
+        sidebarMode = 'files'
+        return
+      case 'show_outline':
+        sidebarVisible = true
+        sidebarMode = 'outline'
+        return
+      case 'zoom_in':
+        zoom = Math.min(2.4, +(zoom + 0.1).toFixed(2))
+        return
+      case 'zoom_out':
+        zoom = Math.max(0.6, +(zoom - 0.1).toFixed(2))
+        return
+      case 'zoom_reset':
+        zoom = 1
+        return
+      case 'toggle_width':
+        readable = !readable
+        return
+      case 'toggle_hidden':
+        tree.showHidden = !tree.showHidden
+        await tree.refresh()
+        if (root) await index.load(root, tree.showHidden)
+        return
+      case 'reload':
+        if (root) {
+          await tree.refresh()
+          await index.load(root, tree.showHidden)
+        }
+        await Promise.all(order.map((id) => views[id]?.rerender()))
+        return
+      case 'back':
+        return view().go(-1)
+      case 'forward':
+        return view().go(1)
+    }
+  }
+
+  // ---------- find in files ----------
+
+  async function openSearchMatch(path: string, m: LineMatch, nth: number, e: MouseEvent) {
+    const [a, b] = m.ranges[0] ?? [0, 0]
+    const text = m.text.slice(a, b)
+    if (e.metaKey) return openIn(path, 'tab')
+    if (e.altKey) await openIn(path, 'right')
+    else if (path !== active.file) await view().load(path)
+    if (text) await view().revealText(text, m.text, nth)
+  }
+
+  // ---------- command palette ----------
+
+  /** Commands handled in this window; anything else goes to the native menu handler. */
+  const LOCAL = new Set([
+    'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
+    'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
+    'show_files', 'show_outline', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'toggle_hidden', 'reload',
+    'back', 'forward', 'toggle_source', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
+  ])
+
+  function paletteCommands(): PaletteCommand[] {
+    const c = (group: string, id: string, label: string, shortcut?: string, extra: Partial<PaletteCommand> = {}): PaletteCommand => ({
+      id,
+      group,
+      label,
+      shortcut,
+      run: () => (LOCAL.has(id) ? command(id) : menuAction(id)),
+      ...extra,
+    })
+    const s = settings.current
+    const toggle = (id: string, label: string, on: boolean, flip: () => unknown): PaletteCommand => ({ id, group: 'Settings', label, checked: on, run: flip })
+    return [
+      c('File', 'quick_open', 'Quick Open…', '⌘P'),
+      c('File', 'open_file', 'Open File…', '⌘O'),
+      c('File', 'open_folder', 'Open Folder…', '⇧⌘O'),
+      c('File', 'new_tab', 'New Tab', '⌘T'),
+      c('File', 'new_window', 'New Window', '⌘N'),
+      c('File', 'print', 'Print…', '⌥⌘P'),
+      c('File', 'export_pdf', 'Export as PDF…'),
+      c('File', 'export_html', 'Export as HTML…'),
+      c('Edit', 'copy_rich', 'Copy Note as Rich Text', '⌥⇧⌘C'),
+      c('Edit', 'copy_markdown', 'Copy Note as Markdown'),
+      c('File', 'reveal', 'Reveal in Finder', '⌥⌘R'),
+      c('File', 'open_external', 'Open in Default Editor', '⌘E'),
+      c('File', 'close', 'Close Pane or Tab', '⌘W'),
+      c('File', 'close_window', 'Close Window', '⇧⌘W'),
+      c('File', 'recent_clear', 'Clear Recent Files'),
+      c('Edit', 'find', 'Find in Note', '⌘F'),
+      c('Edit', 'find_in_files', 'Find in Files', '⇧⌘F'),
+      c('Edit', 'find_next', 'Find Next', '⌘G'),
+      c('Edit', 'find_prev', 'Find Previous', '⇧⌘G'),
+      c('View', 'toggle_sidebar', 'Toggle Sidebar', '⌘\\'),
+      c('View', 'show_files', 'Show Files', '⇧⌘E'),
+      c('View', 'show_outline', 'Show Outline', '⇧⌘L'),
+      c('View', 'split_right', 'Split Right', '⌘D'),
+      c('View', 'split_down', 'Split Down', '⌥⌘D'),
+      c('View', 'zoom_in', 'Zoom In', '⌘+'),
+      c('View', 'zoom_out', 'Zoom Out', '⌘−'),
+      c('View', 'zoom_reset', 'Actual Size', '⌘0'),
+      c('View', 'toggle_source', 'Show Markdown Source', '⌥⌘U', { checked: active?.source }),
+      c('View', 'toggle_width', 'Toggle Readable Width', '⌥⌘W', { checked: readable }),
+      c('View', 'toggle_hidden', 'Show Hidden Files', '⇧⌘.', { checked: tree.showHidden }),
+      c('View', 'reload', 'Reload', '⌘R'),
+      c('Appearance', 'appearance_system', 'Use System Setting', undefined, { checked: appearance === 'system' }),
+      c('Appearance', 'appearance_light', 'Light', undefined, { checked: appearance === 'light' }),
+      c('Appearance', 'appearance_dark', 'Dark', undefined, { checked: appearance === 'dark' }),
+      c('Appearance', 'appearance_toggle', 'Toggle Light/Dark', '⇧⌘D'),
+      c('Settings', 'settings', 'Open Settings…', '⌘,', { run: () => openSettings() }),
+      c('Settings', 'check_updates', 'Check for Updates…'),
+      c('Settings', 'make_default', 'Make Quire the Default Markdown App', undefined, {
+        run: () => makeDefaultApp().then(() => notify('Quire now opens Markdown files')).catch((e) => notify(String(e))),
+      }),
+      toggle('set_status', 'Status Bar', s.statusBar, () => settings.set('statusBar', !s.statusBar)),
+      toggle('set_lp_hover', 'Link Previews: On Hover', s.linkPreview === 'hover', () => settings.set('linkPreview', 'hover')),
+      toggle('set_lp_ql', 'Link Previews: Quick Look (Space)', s.linkPreview === 'quicklook', () => settings.set('linkPreview', 'quicklook')),
+      toggle('set_lp_off', 'Link Previews: Off', s.linkPreview === 'off', () => settings.set('linkPreview', 'off')),
+      toggle('set_wrap', 'Wrap Code', s.codeWrap, () => settings.set('codeWrap', !s.codeWrap)),
+      toggle('set_lines', 'Code Line Numbers', s.codeLineNumbers, () => settings.set('codeLineNumbers', !s.codeLineNumbers)),
+      toggle('set_previews', 'Load Website Previews Automatically', paletteLinkPreviews, () => setLinkPreviewsAuto(!paletteLinkPreviews)),
+      toggle('set_restore', 'Reopen Windows on Launch', s.restoreSession, () => settings.set('restoreSession', !s.restoreSession)),
+      toggle('set_close_blank', 'Closing Last Pane: Keep Folder Open', s.closeLastPane === 'blank', () => settings.set('closeLastPane', 'blank')),
+      toggle('set_close_welcome', 'Closing Last Pane: Show Start Screen', s.closeLastPane === 'welcome', () => settings.set('closeLastPane', 'welcome')),
+      c('Go', 'back', 'Back', '⌘['),
+      c('Go', 'forward', 'Forward', '⌘]'),
+      c('Window', 'focus_next_pane', 'Focus Next Pane', '⌥⌘]'),
+      c('Window', 'focus_prev_pane', 'Focus Previous Pane', '⌥⌘['),
+      c('Window', 'tab_next', 'Show Next Tab', '⇧⌘]'),
+      c('Window', 'tab_prev', 'Show Previous Tab', '⇧⌘['),
+      c('Window', 'tab_detach', 'Move Tab to New Window'),
+      c('Window', 'tab_merge', 'Merge All Windows'),
+      c('Window', 'tab_bar', 'Show Tab Bar', '⇧⌘T'),
+      c('Window', 'tab_overview', 'Show All Tabs', '⇧⌘\\'),
+    ]
+  }
+
+  // ---------- drag a file from the sidebar onto a pane ----------
+
+  type Side = 'left' | 'right' | 'top' | 'bottom' | 'center'
+  type DropZone = { pane: string; side: Side; rect: { left: number; top: number; width: number; height: number } }
+  let panesEl: HTMLDivElement
+  let fileDrag = $state<{ path: string; x: number; y: number; zone: DropZone | null } | null>(null)
+
+  const SIDE_LABEL: Record<Side, string> = {
+    center: 'Open here',
+    left: 'Open to the left',
+    right: 'Open to the right',
+    top: 'Open above',
+    bottom: 'Open below',
+  }
+
+  function zoneAt(x: number, y: number): DropZone | null {
+    if (!panesEl || isEmpty) return null
+    const box = panesEl.getBoundingClientRect()
+    for (const [id, r] of computed.panes) {
+      const rect = { left: r.x * box.width, top: r.y * box.height, width: r.w * box.width, height: r.h * box.height }
+      const lx = x - box.left - rect.left
+      const ly = y - box.top - rect.top
+      if (lx < 0 || ly < 0 || lx > rect.width || ly > rect.height) continue
+      const d: Record<Exclude<Side, 'center'>, number> = { left: lx / rect.width, right: 1 - lx / rect.width, top: ly / rect.height, bottom: 1 - ly / rect.height }
+      const [nearest, dist] = (Object.entries(d) as [Exclude<Side, 'center'>, number][]).sort((a, b) => a[1] - b[1])[0]
+      const side: Side = dist < 0.25 ? nearest : 'center'
+      const half = { ...rect }
+      if (side === 'left' || side === 'right') half.width = rect.width / 2
+      if (side === 'right') half.left = rect.left + rect.width / 2
+      if (side === 'top' || side === 'bottom') half.height = rect.height / 2
+      if (side === 'bottom') half.top = rect.top + rect.height / 2
+      return { pane: id, side, rect: half }
+    }
+    return null
+  }
+
+  function startFileDrag(path: string, e: PointerEvent) {
+    if (e.button !== 0 || isEmpty) return
+    const sx = e.clientX
+    const sy = e.clientY
+    let started = false
+    const move = (ev: PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return
+        started = true
+        document.body.classList.add('file-dragging')
+      }
+      fileDrag = { path, x: ev.clientX, y: ev.clientY, zone: zoneAt(ev.clientX, ev.clientY) }
+    }
+    const end = (drop: boolean) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('keydown', key, true)
+      document.body.classList.remove('file-dragging')
+      if (!started) return
+      // Swallow the click that may follow the drag (e.g. released over the same row).
+      const stop = (ev: Event) => {
+        ev.stopPropagation()
+        ev.preventDefault()
+      }
+      window.addEventListener('click', stop, { capture: true, once: true })
+      setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0)
+      const zone = fileDrag?.zone
+      fileDrag = null
+      if (drop && zone) void dropFile(path, zone)
+    }
+    const up = () => end(true)
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        end(false)
+      }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('keydown', key, true)
+  }
+
+  async function dropFile(path: string, z: DropZone) {
+    activeId = z.pane
+    if (z.side === 'center') {
+      await views[z.pane]?.load(path)
+      return
+    }
+    await split(z.side === 'left' || z.side === 'right' ? 'right' : 'down', path, undefined, z.side === 'left' || z.side === 'top')
+  }
+
+  // ---------- session (restore windows, tabs, panes on launch) ----------
+
+  let restoring = true
+  let saveTimer = 0
+
+  function snapshot(): SessionState {
+    return {
+      root,
+      sidebar: { visible: sidebarVisible, mode: sidebarMode },
+      layout: $state.snapshot(layout) as LayoutNode,
+      panes: Object.fromEntries(
+        order.map((id) => [id, { file: panes.get(id)?.file ?? null, scroll: Math.round(views[id]?.getScroll() ?? 0), source: panes.get(id)?.source || undefined }]),
+      ),
+      active: activeId,
+    }
+  }
+
+  function scheduleSave() {
+    if (restoring) return
+    clearTimeout(saveTimer)
+    saveTimer = window.setTimeout(() => void saveSession(snapshot()).catch(() => {}), 400)
+  }
+
+  $effect(() => {
+    void layout
+    void activeId
+    void root
+    void sidebarVisible
+    void sidebarMode
+    for (const p of panes.values()) void (p.file, p.source)
+    scheduleSave()
+  })
+
+  function isSession(v: unknown): v is SessionState {
+    const s = v as SessionState
+    return !!s && typeof s === 'object' && isLayout(s.layout) && typeof s.panes === 'object' && !!s.sidebar
+  }
+
+  async function restoreSession(s: SessionState) {
+    sidebarVisible = !!s.sidebar.visible
+    sidebarMode = validMode(s.sidebar.mode)
+    if (s.root && (await pathKind(s.root)) === 'dir') await setRoot(s.root)
+    const ids = new Map<string, string>()
+    const next = remapIds(s.layout, ids)
+    for (const id of paneOrder(next)) panes.set(id, new PaneState(id))
+    activeId = ids.get(s.active) ?? paneOrder(next)[0]
+    layout = next
+    panes.delete(firstId)
+    await tick()
+    for (const [old, id] of ids) {
+      const p = s.panes[old]
+      if (p?.source) panes.get(id)!.source = true
+      if (p?.file && (await pathKind(p.file)) === 'file') await views[id]?.load(p.file, { scrollTop: p.scroll })
+    }
+  }
+
+  // ---------- drag & drop ----------
+
+  async function handleDrop(paths: string[]) {
+    for (const [i, raw] of paths.entries()) {
+      const p = await resolvePath(raw)
+      const kind = await pathKind(p)
+      const newTab = i > 0
+      if (kind === 'dir') await openFolderSmart(p, newTab)
+      else if (kind === 'file' && isMarkdown(p)) await openFileSmart(p, newTab)
+    }
+  }
+
+  // ---------- sidebar resizing ----------
+
+  function startResize(e: PointerEvent) {
+    const startX = e.clientX
+    const startW = sidebarWidth
+    const move = (ev: PointerEvent) => (sidebarWidth = Math.max(180, Math.min(520, startW + ev.clientX - startX)))
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.classList.remove('resizing')
+    }
+    document.body.classList.add('resizing')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  // ---------- lifecycle ----------
+
+  onMount(() => {
+    const unlisten: Array<Promise<() => void>> = [
+      win.listen<string>('menu', (e) => void command(e.payload)),
+      win.listen<{ folder: string | null; file: string | null; hideSidebar?: boolean }>('open-path', async (e) => {
+        if (e.payload.hideSidebar) {
+          sidebarAutoHidden = true
+          sidebarVisible = false
+        }
+        if (e.payload.folder) await setRoot(e.payload.folder)
+        if (e.payload.file) await view().load(e.payload.file)
+        else await autoOpenIndex()
+      }),
+      win.listen<string>('fs:file-changed', (e) => {
+        for (const p of panes.values()) if (p.file === e.payload) void views[p.id]?.rerender()
+      }),
+      listen<Recent[]>('recent-changed', (e) => (recent = e.payload)),
+      // Turning automatic previews on loads any cards still showing "Show preview".
+      listen<boolean>('link-previews-changed', () => {
+        for (const p of panes.values()) views[p.id]?.refreshPreviews()
+      }),
+      listen<Appearance>('appearance-changed', (e) => {
+        appearance = e.payload
+        applyAppearance(e.payload)
+      }),
+      win.listen('fs:tree-changed', async () => {
+        await tree.refresh()
+        if (root) await index.load(root, tree.showHidden)
+      }),
+      getCurrentWebview().onDragDropEvent((e) => {
+        if (e.payload.type === 'enter' || e.payload.type === 'over') dragging = true
+        else if (e.payload.type === 'leave') dragging = false
+        else if (e.payload.type === 'drop') {
+          dragging = false
+          void handleDrop(e.payload.paths)
+        }
+      }),
+    ]
+
+    void loadRecent()
+
+    void getAppearance().then((a) => {
+      appearance = a
+      applyAppearance(a)
+    })
+
+    const init = window.__QUIRE_INIT__
+    void (async () => {
+      try {
+        if (isSession(init?.session)) {
+          await restoreSession(init.session)
+        } else {
+          if (init?.folder) await setRoot(init.folder)
+          await tick()
+          if (init?.file) await view().load(init.file, { anchor: init.anchor })
+          else await autoOpenIndex()
+        }
+      } finally {
+        restoring = false
+        scheduleSave()
+      }
+    })()
+
+    // Scroll positions are part of the session too.
+    document.addEventListener('scroll', scheduleSave, true)
+
+    return () => {
+      document.removeEventListener('scroll', scheduleSave, true)
+      unlisten.forEach((p) => p.then((fn) => fn()))
+    }
+  })
+</script>
+
+<div class="app" class:dragging style:--sidebar-width="{sidebarWidth}px">
+  {#if sidebarVisible && !isEmpty}
+    <Sidebar
+      {tree}
+      {index}
+      mode={sidebarMode}
+      outline={active.outline}
+      activeHeading={active.activeHeading}
+      activeFile={active.file}
+      onmode={(m) => (sidebarMode = m)}
+      onopen={openFromSidebar}
+      oncontext={sidebarContext}
+      onheading={(id) => view().scrollToAnchor(id)}
+      onopenfolder={chooseFolder}
+      {search}
+      onsearchopen={openSearchMatch}
+      ondragfile={startFileDrag}
+    />
+    <div class="resizer" role="separator" aria-orientation="vertical" onpointerdown={startResize}></div>
+  {/if}
+
+  <main class="main">
+    {#snippet sidebarToggle()}
+      <button class="icon-btn" title="Toggle sidebar (⌘\)" aria-label="Toggle sidebar" onclick={() => (sidebarVisible = !sidebarVisible)}>
+        <svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M6 3v10" stroke="currentColor" stroke-width="1.3" /></svg>
+      </button>
+    {/snippet}
+    {#snippet themeButton()}
+      <ThemeButton mode={appearance} onclick={cycleAppearance} />
+    {/snippet}
+
+    <div class="panes" class:hidden={isEmpty} bind:this={panesEl}>
+      {#each order as id (id)}
+        {@const r = computed.panes.get(id)!}
+        {@const corner = cornerOf(id)}
+        <div class="pane-slot" style:left="{r.x * 100}%" style:top="{r.y * 100}%" style:width="{r.w * 100}%" style:height="{r.h * 100}%">
+          <Pane
+            bind:this={views[id]}
+            pane={panes.get(id)!}
+            {root}
+            {index}
+            {zoom}
+            {readable}
+            active={id === activeId}
+            multiple={order.length > 1}
+            leading={corner.topLeft ? sidebarToggle : undefined}
+            trailing={corner.topRight && !themeInStatus ? themeButton : undefined}
+            status={themeInStatus === id ? themeButton : undefined}
+            onfocus={() => (activeId = id)}
+            onopen={(path, where, anchor) => openIn(path, where, anchor)}
+            onloaded={(path) => onPaneLoaded(id, path)}
+            onsplit={(dir) => {
+              activeId = id
+              void split(dir)
+            }}
+            onclose={() => closePane(id)}
+          />
+        </div>
+      {/each}
+      {#each computed.dividers as d (d.id)}
+        <div
+          class="pane-divider {d.dir}"
+          role="separator"
+          aria-orientation={d.dir === 'row' ? 'vertical' : 'horizontal'}
+          style:left="{(d.dir === 'row' ? d.rect.x + d.rect.w * d.ratio : d.rect.x) * 100}%"
+          style:top="{(d.dir === 'row' ? d.rect.y : d.rect.y + d.rect.h * d.ratio) * 100}%"
+          style:width={d.dir === 'row' ? undefined : `${d.rect.w * 100}%`}
+          style:height={d.dir === 'row' ? `${d.rect.h * 100}%` : undefined}
+          onpointerdown={(e) => startSplitDrag(e, d)}
+        ></div>
+      {/each}
+      {#if fileDrag?.zone}
+        {@const z = fileDrag.zone}
+        <div class="drop-zone" style:left="{z.rect.left}px" style:top="{z.rect.top}px" style:width="{z.rect.width}px" style:height="{z.rect.height}px">
+          <span class="drop-zone-label">{SIDE_LABEL[z.side]}</span>
+        </div>
+      {/if}
+    </div>
+
+    {#if isEmpty}
+      <div class="welcome-theme">{@render themeButton()}</div>
+      <Welcome
+        {recent}
+        onopenfile={chooseFile}
+        onopenfolder={chooseFolder}
+        onrecent={(r, e) => openRecent(r, e.metaKey)}
+        onremoverecent={(r) => removeRecent(r.path)}
+        onclearrecent={clearRecent}
+      />
+    {/if}
+  </main>
+
+  {#if quickOpen}
+    <QuickOpen
+      files={index.markdownFiles}
+      {root}
+      onclose={() => (quickOpen = false)}
+      onpick={(p, where) => {
+        quickOpen = false
+        void openIn(p, where)
+      }}
+    />
+  {/if}
+
+  {#if palette}
+    <CommandPalette commands={paletteCommands()} onclose={() => (palette = false)} />
+  {/if}
+
+  {#if toast}
+    <div class="toast" role="status">{toast}</div>
+  {/if}
+
+  {#if fileDrag}
+    <div class="drag-ghost" style:left="{fileDrag.x}px" style:top="{fileDrag.y}px">{displayName(fileDrag.path)}</div>
+  {/if}
+
+  {#if dragging}
+    <div class="drop-overlay"><div>Drop to open</div></div>
+  {/if}
+</div>
