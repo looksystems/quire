@@ -507,3 +507,21 @@ Given('the vault has {string} with:', async ({ world }, rel: string, text: strin
   world.mkdir(rel.split('/').slice(0, -1).join('/') || '.')
   fs.writeFileSync(world.abs(rel), text + '\n')
 })
+
+// ---------- quick open ----------
+
+const quickOpen = async (world: { page: import('@playwright/test').Page; menu(l: string): Promise<void> }) => {
+  if (!(await world.page.locator('.palette[aria-label="Quick open"]').count())) await world.page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id: 'quick_open' }))
+  await expect(world.page.locator('.palette[aria-label="Quick open"]')).toBeVisible()
+  return world.page.locator('.palette[aria-label="Quick open"] .palette-item .name')
+}
+
+Then('Quick Open lists {string}', async ({ world }, name: string) => {
+  const names = await quickOpen(world)
+  await expect(names.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(1)
+})
+
+Then('Quick Open doesn\'t list {string}', async ({ world }, name: string) => {
+  const names = await quickOpen(world)
+  await expect(names.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(0)
+})

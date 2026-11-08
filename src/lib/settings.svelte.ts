@@ -41,6 +41,8 @@ export interface Settings {
   openEnclosing: 'ask' | 'always' | 'never'
   /** Problems: list OKF bundle folders that have no index.md. */
   problemsMissingIndex: boolean
+  /** Problems: list notes no other note links to. */
+  problemsOrphans: boolean
 }
 
 export const DEFAULTS: Settings = {
@@ -63,6 +65,7 @@ export const DEFAULTS: Settings = {
   linkStyle: 'auto',
   openEnclosing: 'ask',
   problemsMissingIndex: false,
+  problemsOrphans: false,
 }
 
 export const FONT_STACKS: Record<DocFont, string> = {

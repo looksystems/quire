@@ -24,6 +24,34 @@ fn info(app: &AppHandle, title: &str, msg: String) {
     app.dialog().message(msg).title(title).kind(MessageDialogKind::Info).show(|_| {});
 }
 
+/// What went wrong checking, in words (the updater's own error follows, for reference).
+fn check_failed(error: &str) -> String {
+    let e = error.to_lowercase();
+    let what = if e.contains("release json") || e.contains("404") || e.contains("not found") {
+        "Quire couldn’t find information about new versions. Releases may not be published yet."
+    } else if e.contains("dns") || e.contains("connect") || e.contains("network") || e.contains("timed out") || e.contains("offline") {
+        "Quire couldn’t reach the update server. Check your internet connection and try again."
+    } else if e.contains("signature") {
+        "An update was found, but its signature couldn’t be verified, so it wasn’t offered."
+    } else {
+        "Something went wrong while checking for a new version."
+    };
+    format!("{what}\n\n({error})")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_failed;
+
+    #[test]
+    fn explains_common_failures() {
+        assert!(check_failed("Could not fetch a valid release JSON from the remote").starts_with("Quire couldn’t find information"));
+        assert!(check_failed("error sending request: dns error").starts_with("Quire couldn’t reach"));
+        assert!(check_failed("weird").starts_with("Something went wrong"));
+        assert!(check_failed("weird").ends_with("(weird)"));
+    }
+}
+
 /// Check for an update; with `interactive`, also report "up to date" and errors.
 pub fn check(app: AppHandle, interactive: bool) {
     tauri::async_runtime::spawn(async move {
@@ -61,7 +89,7 @@ pub fn check(app: AppHandle, interactive: bool) {
                     });
             }
             Ok(None) if interactive => info(&app, "No Updates", format!("You’re up to date — Quire {current} is the latest version.")),
-            Err(e) if interactive => info(&app, "Couldn’t Check for Updates", format!("{e}")),
+            Err(e) if interactive => info(&app, "Couldn’t Check for Updates", check_failed(&e.to_string())),
             _ => {}
         }
     });

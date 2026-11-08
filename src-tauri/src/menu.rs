@@ -94,6 +94,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item(app, "copy_rich", "Copy Note as Rich Text", Some("CmdOrCtrl+Alt+Shift+C"))?)
         .item(&item(app, "copy_markdown", "Copy Note as Markdown", None)?)
         .item(&item(app, "copy_context_note", "Copy Note and Linked Notes as Context", None)?)
+        .item(&item(app, "copy_context_related", "Copy Note and Related Notes as Context", None)?)
         .item(&item(app, "copy_context_bundle", "Copy Bundle as Context", None)?)
         .paste()
         .select_all()
@@ -166,7 +167,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .build()?;
 
-    let help = SubmenuBuilder::with_id(app, "help_menu", "Help").build()?;
+    let help = SubmenuBuilder::with_id(app, "help_menu", "Help")
+        .item(&item(app, "user_guide", "Quire User Guide", None)?)
+        .build()?;
 
     Menu::with_items(app, &[&app_menu, &file, &edit, &view, &go, &window, &help])
 }
@@ -224,6 +227,10 @@ pub fn handle(app: &AppHandle, id: &str) {
         crate::updates::check(app.clone(), true);
         return;
     }
+    if id == "user_guide" {
+        open_guide(app);
+        return;
+    }
     if id == "quit" {
         crate::unsaved::quit(app);
         return;
@@ -274,4 +281,18 @@ fn toggled(app: &AppHandle) -> String {
             .is_some_and(|t| t == tauri::Theme::Dark),
     };
     if showing_dark { "light" } else { "dark" }.to_string()
+}
+
+/// Help › Quire User Guide: the guide shipped in the app (docs/guide), in a new window.
+fn open_guide(app: &AppHandle) {
+    let bundled = app.path().resource_dir().ok().map(|d| d.join("guide"));
+    // Running from the source tree (pnpm tauri dev), the resources may not be copied yet.
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/guide");
+    let Some(dir) = bundled.filter(|d| d.join("README.md").is_file()).or_else(|| source.join("README.md").is_file().then_some(source)) else {
+        return;
+    };
+    let dir = dir.canonicalize().unwrap_or(dir);
+    let folder = dir.to_string_lossy().into_owned();
+    let file = dir.join("README.md").to_string_lossy().into_owned();
+    let _ = crate::create_window_at(app, Some(folder), Some(file), None, None);
 }

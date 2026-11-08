@@ -70,7 +70,7 @@
     userName,
   } from './lib/api'
   import { encodeDest, mover, planEdits, retarget, type LineEdit } from './lib/relink'
-  import { retargetHeading, type HeadingChanges } from './lib/headings'
+  import { headingList, retargetHeading, type HeadingChanges } from './lib/headings'
   import { renameTagInText, validTag } from './lib/tags'
   import { PaneState, lastScroll, type OpenWhere } from './lib/pane.svelte'
   import {
@@ -274,7 +274,7 @@
    * the notes it links to; `folder`: every note in a folder (`bundle`: the active note's
    * OKF bundle, else the open folder).
    */
-  async function copyContext(what: { note: string } | { folder: string } | 'bundle') {
+  async function copyContext(what: { note: string; related?: boolean } | { folder: string } | 'bundle') {
     if (!root) return notify('Open a folder first')
     let files: string[]
     let base: string
@@ -288,9 +288,13 @@
       if (what !== 'bundle' && dir !== base) extra = `everything in “${relative(base, dir)}”`
     } else {
       const linked = notes.linksFrom(what.note).filter((p) => isMarkdown(p) && p !== what.note)
-      files = [what.note, ...linked]
+      // Related: also the notes that link to it.
+      const linking = what.related ? [...new Set(notes.backlinksFor(what.note).map((b) => b.from))].filter((p) => p !== what.note && !linked.includes(p)) : []
+      files = [what.note, ...linked, ...linking]
       base = notes.bundleRoot(what.note, root) ?? root
-      extra = linked.length ? `“${titles.of(what.note)}” and the ${linked.length === 1 ? 'note' : `${linked.length} notes`} it links to` : `“${titles.of(what.note)}”`
+      const n = (k: number) => (k === 1 ? 'note' : `${k} notes`)
+      const parts = [linked.length ? `the ${n(linked.length)} it links to` : '', linking.length ? `the ${n(linking.length)} linking to it` : ''].filter(Boolean)
+      extra = `“${titles.of(what.note)}”${parts.length ? ` and ${parts.join(' and ')}` : ''}`
     }
     if (!files.length) return notify('No notes to copy')
     const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!))
@@ -299,10 +303,23 @@
     const bundle = notes.isOkf(files[0], root) && notes.bundleRoot(files[0], root) === base
     const name = titles.of(join(base, 'index.md')) || basename(base)
     const text = contextDocument(docs, bundle ? `the OKF bundle “${name}”` : `the folder “${basename(base)}”`, extra)
+    const tokens = estimateTokens(text)
+    // Bigger than many chats take in one message: say so before filling the clipboard.
+    if (tokens > CONTEXT_WARN_TOKENS) {
+      const answer = await message(`That’s about ${tokens.toLocaleString()} tokens — more than many AI chats accept at once. You could copy a folder, or a note and its links, instead.`, {
+        title: `Copy ${plural(files.length, 'note')} as context?`,
+        kind: 'warning',
+        buttons: { ok: 'Copy Anyway', cancel: 'Cancel' },
+      })
+      if (answer !== 'Copy Anyway' && answer !== 'Ok') return
+    }
     await navigator.clipboard.writeText(text)
     const unsaved = files.filter((f) => dirty.has(f)).length
     notify(`Copied ${plural(files.length, 'note')} as context (about ${estimateTokens(text).toLocaleString()} tokens)${unsaved ? ` — ${plural(unsaved, 'unsaved note')} copied as last saved` : ''}`)
   }
+
+  /** Above this, Copy as Context checks first. */
+  const CONTEXT_WARN_TOKENS = 100_000
 
   async function copyMarkdown() {
     if (!active.file) return
@@ -1082,11 +1099,24 @@
         isOkf: (p) => notes.isOkf(p, r),
         bundleRoot: (p) => notes.bundleRoot(p, r),
         broken: notes.brokenLinks(),
-        read: readText,
+        // A note with unsaved edits is checked as it is in its pane.
+        read: async (p) => {
+          for (const q of panes.values()) if (q.file === p) {
+            const t = views[q.id]?.unsavedText()
+            if (t !== null && t !== undefined) return t
+          }
+          return readText(p)
+        },
         exists: (p) => index.has(p),
         missingIndex: settings.current.problemsMissingIndex,
+        links: notes.linksTouching(() => true).map((l) => ({ from: l.from, to: l.to, mention: l.mention })),
+        headings: (text) => headingList(text),
+        orphans: settings.current.problemsOrphans,
       })
-      if (run === problemRun) problems = opened && opened !== r ? found.filter((p) => isUnder(p.path, opened!)) : found
+      if (run === problemRun) {
+        problems = opened && opened !== r ? found.filter((p) => isUnder(p.path, opened!)) : found
+        notes.problemPaths = new Set(problems.map((p) => p.path))
+      }
     } finally {
       if (run === problemRun) checkingProblems = false
     }
@@ -1097,8 +1127,11 @@
     void notes.version
     void root
     void settings.current.problemsMissingIndex
+    void settings.current.problemsOrphans
+    // Unsaved edits count too (checked a moment after typing stops).
+    for (const p of panes.values()) void (p.dirty && p.edits)
     clearTimeout(problemTimer)
-    problemTimer = window.setTimeout(() => void checkProblems(), 250)
+    problemTimer = window.setTimeout(() => void checkProblems(), 600)
   })
 
   async function openProblem(p: Problem, e: MouseEvent) {
@@ -1147,6 +1180,23 @@
           const markup = m.text.slice(m.start, m.end)
           const next = retarget(markup, p.path, fix.to, root, (t, f) => index.resolve(t, f, root), notes.bundleRoot(p.path, root))
           if (!next) return notify('Nothing to change')
+          await rewriteNote(p.path, 'Fix Link', (text) => {
+            const lines = text.split('\n')
+            const i = m.line - 1
+            if (!lines[i]?.includes(markup)) throw 'the link has changed since.'
+            lines[i] = lines[i].replace(markup, next)
+            return lines.join('\n')
+          })
+          return
+        }
+        case 'reanchor': {
+          const m = fix.mention
+          const markup = m.text.slice(m.start, m.end)
+          const enc = (s: string) => (markup.replace(/^!/, '').startsWith('[[') ? s : encodeURIComponent(s).replace(/%2F/g, '/'))
+          // As the link wrote it: encoded in a Markdown destination, or as written.
+          const old = markup.includes('#' + enc(fix.from)) ? '#' + enc(fix.from) : '#' + fix.from
+          const next = markup.replace(old, '#' + enc(fix.to))
+          if (next === markup) return notify('Nothing to change')
           await rewriteNote(p.path, 'Fix Link', (text) => {
             const lines = text.split('\n')
             const i = m.line - 1
@@ -1461,6 +1511,9 @@
       case 'copy_context_note':
         if (!active.file) return notify('Open a note first')
         return copyContext({ note: active.file }).catch((e) => notify(`Copy failed: ${e}`))
+      case 'copy_context_related':
+        if (!active.file) return notify('Open a note first')
+        return copyContext({ note: active.file, related: true }).catch((e) => notify(`Copy failed: ${e}`))
       case 'copy_context_bundle':
         return copyContext('bundle').catch((e) => notify(`Copy failed: ${e}`))
       case 'command_palette':
@@ -1574,7 +1627,7 @@
     'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
     'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
     'show_files', 'show_outline', 'show_problems', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'width_narrow', 'width_medium', 'width_wide', 'width_full', 'width_custom', 'toggle_hidden', 'reload',
-    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'new_concept', 'okf_verify', 'okf_stable', 'okf_draft', 'okf_deprecated', 'okf_log', 'okf_index', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown', 'copy_context_note', 'copy_context_bundle',
+    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'new_concept', 'okf_verify', 'okf_stable', 'okf_draft', 'okf_deprecated', 'okf_log', 'okf_index', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown', 'copy_context_note', 'copy_context_related', 'copy_context_bundle',
   ])
 
   function paletteCommands(): PaletteCommand[] {
@@ -1612,6 +1665,7 @@
       c('Edit', 'copy_rich', 'Copy Note as Rich Text', '⌥⇧⌘C'),
       c('Edit', 'copy_markdown', 'Copy Note as Markdown'),
       c('Edit', 'copy_context_note', 'Copy Note and Linked Notes as Context'),
+      c('Edit', 'copy_context_related', 'Copy Note and Related Notes as Context'),
       c('Edit', 'copy_context_bundle', 'Copy Bundle as Context'),
       c('File', 'reveal', 'Reveal in Finder', '⌥⌘R'),
       c('File', 'open_external', 'Open in Default Editor', '⌘E'),
@@ -2136,7 +2190,7 @@
 
   {#if quickOpen}
     <QuickOpen
-      files={index.markdownFiles}
+      files={opened && opened !== root ? index.markdownFiles.filter((f) => isUnder(f, opened!)) : index.markdownFiles}
       {root}
       onclose={() => (quickOpen = false)}
       onpick={(p, where) => {

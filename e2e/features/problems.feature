@@ -10,8 +10,8 @@ Feature: The Problems list
 
   Scenario: Every kind of problem is listed, with a count in the status bar
     When I open the problems list
-    Then the problems list counts 12
-    And the status bar shows 12 problems
+    Then the problems list counts 14
+    And the status bar shows 14 problems
     And the problems list shows "“churn note” → /churn.md: wrong path"
     And the problems list shows "“open question” → /questions.md: not found"
     And the problems list shows "Image chart.png: not found"
@@ -66,7 +66,7 @@ Feature: The Problems list
   Scenario: Folders without an index.md are listed when the setting is on, and get one
     Given the setting "problemsMissingIndex" is on
     When I open the problems list
-    Then the problems list counts 13
+    Then the problems list counts 15
     And I fix "“metrics” has no index.md"
     And I apply the changes
     Then "metrics/index.md" contains "[Churn](churn.md)"
@@ -80,7 +80,36 @@ Feature: The Problems list
 
   Scenario: Attested Computations are checked against their own definition
     When I open the problems list
-    Then the problems list shows "@region is used but not declared in parameters"
+    Then the problems list shows "region is used but not declared in parameters"
     And the problems list shows "Parameter “year” isn’t used by the computation"
     And the problems list shows "Executor /run.md not found"
     And the problems list shows "Attester attester.py not found"
+
+  Scenario: A link to a heading that isn't there is pointed at the one meant
+    When I open the problems list
+    Then the problems list shows "#revenue-definition isn’t a heading in “revenue”"
+    And the fix for "#revenue-definition isn’t a heading" is "Link to #definition"
+    And "#Nowhere isn’t a heading" has no fix
+    When I fix "#revenue-definition isn’t a heading"
+    Then "links.md" contains "[revenue definition](/metrics/revenue.md#definition)"
+    And the problems list doesn't show "#revenue-definition"
+
+  Scenario: Notes nothing links to are listed when the setting is on
+    Given the setting "problemsOrphans" is on
+    When I open the problems list
+    Then the problems list shows "No note links here"
+    And the problems list counts 17
+
+  Scenario: Unsaved edits count
+    Given I open "metrics/revenue.md"
+    When I open the problems list
+    Then the problems list shows "Source “unused” is never cited"
+    When I edit the note
+    And I go to a new line at the end of the note
+    And I type "Also see the old report.[^unused]"
+    Then the problems list doesn't show "Source “unused” is never cited"
+    And "metrics/revenue.md" does not contain "[^unused]"
+
+  Scenario: Searching for notes with problems
+    When I search for "has:problems"
+    Then the results are "Broken SQL, Churn, Links, Old Metric, Revenue, problems"

@@ -69,11 +69,24 @@ export function computationSpec(data: Record<string, unknown>, body: string): Co
   }
 }
 
-/** `@name` parameters the computation uses (BigQuery-style named parameters), outside quotes and comments. */
+/**
+ * Where parameters appear in the computation, outside quotes and comments: `@name`
+ * (BigQuery), `:name` (psql and most drivers; not `::casts`), and `{{ name }}` or
+ * `{{ var('name') }}` (dbt and other Jinja templates).
+ */
+function parameterSites(code: string): { at: number; length: number; name: string }[] {
+  const blanked = stripStringsAndComments(code)
+  const sites: { at: number; length: number; name: string }[] = []
+  for (const m of blanked.matchAll(/(^|[^@\w])@([A-Za-z_]\w*)/g)) sites.push({ at: m.index! + m[1].length, length: m[2].length + 1, name: m[2] })
+  for (const m of blanked.matchAll(/(^|[^:\w]):([A-Za-z_]\w*)/g)) sites.push({ at: m.index! + m[1].length, length: m[2].length + 1, name: m[2] })
+  // Templates are found in the original text: their quotes (var('name')) aren't SQL strings.
+  for (const m of code.matchAll(/\{\{\s*(?:var\(\s*["']([A-Za-z_]\w*)["']\s*\)|([A-Za-z_]\w*))\s*\}\}/g)) sites.push({ at: m.index!, length: m[0].length, name: m[1] ?? m[2] })
+  return sites.sort((a, b) => a.at - b.at)
+}
+
+/** The parameters the computation uses, in the order they first appear. */
 export function usedParameters(code: string): string[] {
-  const names = new Set<string>()
-  for (const m of stripStringsAndComments(code).matchAll(/(^|[^@\w])@([A-Za-z_]\w*)/g)) names.add(m[2])
-  return [...names]
+  return [...new Set(parameterSites(code).map((s) => s.name))]
 }
 
 /** The code with string literals, quoted identifiers and comments blanked (same length). */
@@ -97,19 +110,16 @@ export function sqlLiteral(value: string, type: string, runtime = ''): string {
   return runtime.toLowerCase() === 'bigquery' ? quoted : `'${v.replace(/'/g, "''")}'`
 }
 
-/** The computation with each `@name` replaced by its value (to paste into a console). */
+/** The computation with each parameter replaced by its value (to paste into a console). */
 export function bindParameters(code: string, params: Parameter[], values: Record<string, string>, runtime = ''): string {
   const types = new Map(params.map((p) => [p.name, p.type]))
-  const blanked = stripStringsAndComments(code)
   let out = ''
   let last = 0
-  for (const m of blanked.matchAll(/(^|[^@\w])@([A-Za-z_]\w*)/g)) {
-    const name = m[2]
-    const value = values[name]
-    if (value === undefined || value === '') continue
-    const at = m.index! + m[1].length
-    out += code.slice(last, at) + sqlLiteral(value, types.get(name) ?? 'string', runtime)
-    last = at + 1 + name.length
+  for (const s of parameterSites(code)) {
+    const value = values[s.name]
+    if (value === undefined || value === '' || s.at < last) continue
+    out += code.slice(last, s.at) + sqlLiteral(value, types.get(s.name) ?? 'string', runtime)
+    last = s.at + s.length
   }
   return out + code.slice(last)
 }
@@ -153,7 +163,7 @@ function resultValue(result: unknown): unknown {
  * given the value you were shown, it's the receipt's result. Parameter values aren't
  * checked — the runner binds them (as in the reference attester).
  */
-export function checkReceipt(spec: ComputationSpec, code: string | undefined, receiptText: string, claimed = ''): { ok: boolean; checks: Check[] } {
+export function checkReceipt(spec: ComputationSpec, code: string | undefined, receiptText: string, claimed = '', values: Record<string, string> = {}): { ok: boolean; checks: Check[] } {
   let receipt: Record<string, unknown>
   try {
     const parsed = JSON.parse(receiptText)
@@ -167,10 +177,29 @@ export function checkReceipt(spec: ComputationSpec, code: string | undefined, re
   if (spec.executor.receipt.length)
     checks.push(missing.length ? { ok: false, label: `Missing ${missing.join(', ')}`, detail: `The executor returns ${spec.executor.receipt.join(', ')}.` } : { ok: true, label: `Has ${spec.executor.receipt.join(', ')}` })
   const ranKey = ['executed_sql', 'compiled_sql'].find((k) => typeof receipt[k] === 'string')
+  const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()))
   if (ranKey && code !== undefined) {
-    const same = canonicalSql(receipt[ranKey] as string) === canonicalSql(code)
-    checks.push(same ? { ok: true, label: 'The SQL that ran is this computation' } : { ok: false, label: 'The SQL that ran isn’t this computation', detail: `${ranKey} differs from the sanctioned SQL (ignoring comments, spacing and keyword case).` })
+    const ran = canonicalSql(receipt[ranKey] as string)
+    // As written (parameters bound by the runner), or with the values you entered filled in (re-derived, OKF §10.3).
+    const same = ran === canonicalSql(code)
+    const bound = Object.keys(given).length > 0 && ran === canonicalSql(bindParameters(code, spec.parameters, given, spec.runtime))
+    checks.push(
+      same ? { ok: true, label: 'The SQL that ran is this computation' }
+      : bound ? { ok: true, label: 'The SQL that ran is this computation, with your values' }
+      : { ok: false, label: 'The SQL that ran isn’t this computation', detail: `${ranKey} differs from the sanctioned SQL${Object.keys(given).length ? ', with or without your values' : ''} (ignoring comments, spacing and keyword case).` },
+    )
   } else if (!ranKey) checks.push({ ok: false, label: 'No executed_sql or compiled_sql to compare', detail: 'Without the SQL that ran, it can’t be checked against the computation.' })
+  // Parameter values the receipt reports (`parameters` / `params`), against the ones you entered.
+  const reported = [receipt.parameters, receipt.params].find((v) => v && typeof v === 'object' && !Array.isArray(v)) as Record<string, unknown> | undefined
+  if (reported && Object.keys(given).length) {
+    const differ = Object.entries(given).filter(([k, v]) => k in reported && String(reported[k]).trim() !== v.trim())
+    const absent = Object.keys(given).filter((k) => !(k in reported))
+    checks.push(
+      differ.length ? { ok: false, label: `The run used other values for ${differ.map(([k]) => k).join(', ')}`, detail: differ.map(([k]) => `${k}: ${JSON.stringify(reported[k])}`).join('; ') }
+      : absent.length ? { ok: false, label: `The receipt doesn’t say what ${absent.join(', ')} was` }
+      : { ok: true, label: 'The run used your values' },
+    )
+  }
   if (claimed.trim()) {
     if (!('result' in receipt)) checks.push({ ok: false, label: 'No result to compare the value with' })
     else {
@@ -193,7 +222,7 @@ export function computationIssues(spec: ComputationSpec, code: string | undefine
   if (code !== undefined) {
     const used = usedParameters(code)
     const declared = new Set(spec.parameters.map((p) => p.name))
-    for (const u of used) if (!declared.has(u)) out.push(`@${u} is used but not declared in parameters`)
+    for (const u of used) if (!declared.has(u)) out.push(`${u} is used but not declared in parameters`)
     for (const p of spec.parameters) if (!used.includes(p.name)) out.push(`Parameter “${p.name}” isn’t used by the computation`)
   }
   if (!spec.executor.resource) out.push('No executor: how to run it isn’t said')

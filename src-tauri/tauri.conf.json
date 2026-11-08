@@ -76,6 +76,9 @@
       "files": {
         "PlugIns/QuirePreview.appex": "quicklook/build/QuirePreview.appex"
       }
+    },
+    "resources": {
+      "../docs/guide/": "guide/"
     }
   },
   "plugins": {

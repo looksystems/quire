@@ -10,13 +10,16 @@ import { isIndex, isLog, isStale, lastVerified, mergeIndex, shortDate, type Note
 import { basename, dirname, extname, isUnder, join, stem } from './paths'
 import type { BrokenLink } from './notes.svelte'
 import { computationIssues, computationSpec, isComputation } from './computation'
+import { slugify } from './markdown/slug'
 
-export type ProblemKind = 'computation' | 'broken-link' | 'missing-type' | 'stale' | 'uncited-source' | 'unknown-citation' | 'index-missing' | 'index-outdated'
+export type ProblemKind = 'computation' | 'broken-link' | 'broken-heading' | 'orphan' | 'missing-type' | 'stale' | 'uncited-source' | 'unknown-citation' | 'index-missing' | 'index-outdated'
 
 /** What a fix does (carried out by the app, with undo). */
 export type Fix =
   /** Point the link at an existing note instead. */
   | { kind: 'retarget'; mention: Mention; to: string }
+  /** Point the link at another heading of the same note. */
+  | { kind: 'reanchor'; mention: Mention; from: string; to: string }
   /** Create the note the link points to. */
   | { kind: 'create'; path: string }
   | { kind: 'set-type'; type: string }
@@ -39,6 +42,8 @@ export interface Problem {
 export const KIND_LABEL: Record<ProblemKind, string> = {
   computation: 'Computations',
   'broken-link': 'Broken links',
+  'broken-heading': 'Links to missing headings',
+  orphan: 'Not linked from anywhere',
   'missing-type': 'Missing type',
   stale: 'Stale',
   'uncited-source': 'Sources never cited',
@@ -62,6 +67,12 @@ export interface ProblemContext {
   exists?: (path: string) => boolean
   /** List folders without an index.md (Settings › Editing). */
   missingIndex?: boolean
+  /** Links that lead somewhere (for links to headings, and notes nothing links to). */
+  links?: { from: string; to: string; mention: Mention }[]
+  /** A note's headings: their text and the id the page gives them. */
+  headings?: (text: string) => { text: string; anchor: string }[]
+  /** List notes nothing links to (Settings › Editing). */
+  orphans?: boolean
   now?: number
 }
 
@@ -276,15 +287,93 @@ async function computations(ctx: ProblemContext, okf: string[]): Promise<Problem
   return out
 }
 
+/** The `#fragment` of a link's markup (`[[Note#Heading|x]]`, `[x](note.md#id)`), if it has one. */
+export function linkFragment(markup: string): string | null {
+  const wiki = /^!?\[\[[^\]|#]*#([^\]|]+)/.exec(markup)
+  if (wiki) return wiki[1].trim()
+  const md = /\]\(\s*<?([^)\s>]*)/.exec(markup)
+  const dest = md?.[1] ?? ''
+  const hash = dest.indexOf('#')
+  if (hash < 0 || hash === dest.length - 1) return null
+  try {
+    return decodeURIComponent(dest.slice(hash + 1))
+  } catch {
+    return dest.slice(hash + 1)
+  }
+}
+
+const loose = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/** Whether `fragment` names one of the headings: by its text, its id, or the id its text would get. */
+export function headingMatches(fragment: string, h: { text: string; anchor: string }): boolean {
+  const f = fragment.trim()
+  return h.text.trim().toLowerCase() === f.toLowerCase() || h.anchor === f || h.anchor === slugify(f) || h.anchor.toLowerCase() === f.toLowerCase()
+}
+
+/** Links to a heading the note doesn't have, with the one heading meant when it's clear. */
+async function headingLinks(ctx: ProblemContext, read: (p: string) => Promise<string | null>): Promise<Problem[]> {
+  if (!ctx.links || !ctx.headings) return []
+  const out: Problem[] = []
+  const cache = new Map<string, { text: string; anchor: string }[] | null>()
+  for (const { from, to, mention } of ctx.links) {
+    if (!/\.(md|markdown)$/i.test(to)) continue
+    const markup = mention.text.slice(mention.start, mention.end)
+    const fragment = markup ? linkFragment(markup) : null
+    if (!fragment) continue
+    if (!cache.has(to)) {
+      const text = await read(to)
+      cache.set(to, text === null ? null : ctx.headings(text))
+    }
+    const heads = cache.get(to)
+    if (!heads || heads.some((h) => headingMatches(fragment, h))) continue
+    const wiki = markup.replace(/^!/, '').startsWith('[[')
+    const near = heads.filter((h) => {
+      const a = loose(fragment)
+      const b = loose(h.text)
+      return !!a && !!b && (b.includes(a) || a.includes(b))
+    })
+    const p: Problem = { kind: 'broken-heading', path: from, line: mention.line, mention, message: `#${fragment} isn’t a heading in “${basename(to).replace(/\.(md|markdown)$/i, '')}”` }
+    if (near.length === 1) {
+      const next = wiki ? near[0].text : near[0].anchor
+      p.fix = { kind: 'reanchor', mention, from: fragment, to: next, label: `Link to #${next}`, detail: `The heading “${near[0].text}”` }
+    }
+    out.push(p)
+  }
+  return out
+}
+
+/** Notes no other note links to (an index, log or README is where you start, so they're left out). */
+function orphanNotes(ctx: ProblemContext): Problem[] {
+  if (!ctx.orphans || !ctx.links) return []
+  const linked = new Set(ctx.links.filter((l) => l.from !== l.to).map((l) => l.to))
+  return ctx.notes
+    .filter((p) => !linked.has(p) && !isIndex(p) && !isLog(p) && !/^readme\.(md|markdown)$/i.test(basename(p)))
+    .map((path) => ({ kind: 'orphan' as const, path, message: 'No note links here' }))
+}
+
 export async function findProblems(ctx: ProblemContext): Promise<Problem[]> {
   const now = ctx.now ?? Date.now()
+  // Each file is read once per check, whichever checks want it.
+  const texts = new Map<string, Promise<string | null>>()
+  const readFile = ctx.read
+  const read = (p: string) => {
+    if (!texts.has(p)) texts.set(p, readFile(p).catch(() => null))
+    return texts.get(p)!
+  }
+  ctx = { ...ctx, read: async (p) => {
+    const t = await read(p)
+    if (t === null) throw new Error(`can’t read ${p}`)
+    return t
+  } }
   const okf = ctx.notes.filter((p) => ctx.isOkf(p))
   return [
     ...brokenLinks(ctx),
+    ...(await headingLinks(ctx, read)),
     ...(await computations(ctx, okf)),
     ...missingTypes(ctx, okf),
     ...staleNotes(ctx, okf, now),
     ...(await citations(ctx, okf)),
     ...(await indexFiles(ctx, okf)),
+    ...orphanNotes(ctx),
   ]
 }

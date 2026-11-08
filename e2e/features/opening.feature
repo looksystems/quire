@@ -35,6 +35,8 @@ Feature: Opening a note or folder inside a bundle or repository
     And I click "Not now" in the offer
     Then the open folder is "metrics"
     And the sidebar counts 4 notes
+    And Quick Open lists "Monthly Revenue"
+    And Quick Open doesn't list "Orders"
     When I choose "Add Log Entry"
     Then "log.md" contains "[Churn Rate](/metrics/churn-rate.md)"
     And "metrics/log.md" does not exist

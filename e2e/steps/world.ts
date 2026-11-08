@@ -31,6 +31,7 @@ export const MENU: Record<string, string> = {
   'Show Problems': 'show_problems',
   'Copy Note and Linked Notes as Context': 'copy_context_note',
   'Copy Bundle as Context': 'copy_context_bundle',
+  'Copy Note and Related Notes as Context': 'copy_context_related',
   'Graph View': 'toggle_graph',
   'New Concept…': 'new_concept',
   'Mark Verified': 'okf_verify',

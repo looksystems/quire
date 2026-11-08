@@ -36,3 +36,10 @@ Feature: Copying notes as context for an AI chat
     When I choose "Copy Note and Linked Notes as Context"
     Then the clipboard holds 1 document
     And the clipboard contains "Here is 1 note from the OKF bundle “okf”"
+
+  Scenario: A note with the notes it links to and the notes linking to it
+    Given I open "metrics/churn-rate.md"
+    When I choose "Copy Note and Related Notes as Context"
+    Then the clipboard contains "“Churn Rate” and the note it links to and the 2 notes linking to it"
+    And the clipboard contains "<source>log.md</source>"
+    And the clipboard contains "<source>metrics/index.md</source>"

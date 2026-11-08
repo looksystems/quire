@@ -48,7 +48,7 @@
   let receipt = $state('')
   let claimed = $state('')
   let verdict = $state<{ ok: boolean; checks: Check[] } | null>(null)
-  const check = () => (verdict = checkReceipt(spec, code, receipt, claimed))
+  const check = () => (verdict = checkReceipt(spec, code, receipt, claimed, $state.snapshot(values)))
 
   const undeclared = $derived(code ? usedParameters(code).filter((u) => !spec.parameters.some((p) => p.name === u)) : [])
   const name = (path: string) => decodeURIComponent(path.replace(/\/+$/, '').split('/').pop() ?? path)
@@ -71,7 +71,7 @@
       {/each}
     </div>
   {/if}
-  {#if undeclared.length}<p class="comp-warn">Uses {undeclared.map((u) => '@' + u).join(', ')}, not declared in parameters.</p>{/if}
+  {#if undeclared.length}<p class="comp-warn">Uses {undeclared.join(', ')}, not declared in parameters.</p>{/if}
 
   <div class="comp-actions">
     <button class="btn" disabled={code === undefined || missing.length > 0} title={missing.length ? `Fill in ${missing.map((p) => p.name).join(', ')} first (as ${missing.map((p) => hint(p)).join(', ')})` : 'The computation with these values, to run yourself'} onclick={copySql}>
@@ -96,7 +96,7 @@
 
   <details class="comp-check" bind:open={checking}>
     <summary>Check a receipt</summary>
-    <p class="comp-note">Paste what a run returned (JSON). Quire checks it has every field, that the SQL that ran is this computation, and — given the value you were shown — that it’s the receipt’s result. Parameter values aren’t checked: the runner binds them.</p>
+    <p class="comp-note">Paste what a run returned (JSON). Quire checks it has every field, that the SQL that ran is this computation, and — given the value you were shown — that it’s the receipt’s result. Fill in the parameters above to check the values it ran with too.</p>
     <textarea bind:value={receipt} rows="5" spellcheck="false" placeholder={'{ "job_id": "…", "executed_sql": "SELECT …", "result": [ … ] }'}></textarea>
     <div class="comp-check-row">
       <input bind:value={claimed} placeholder="Value you were shown (optional)" spellcheck="false" autocomplete="off" />

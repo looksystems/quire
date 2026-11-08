@@ -55,3 +55,24 @@ Feature: Attested Computations
   Scenario: The executor opens from the panel
     When I click "run-on-bigquery.md" in the computation panel
     Then I see the note "Run on BigQuery"
+
+  Scenario: A receipt for the SQL with the values filled in, and the values it ran with
+    When I set the parameter "month" to "2026-03-01"
+    And I check the receipt:
+      """
+      { "job_id": "bq-3", "result": [{ "revenue": 1 }], "parameters": { "month": "2026-03-01" },
+        "executed_sql": "SELECT SUM(o.total) - COALESCE(SUM(r.amount), 0) AS revenue FROM `larkspur-prod.sales.orders` o LEFT JOIN `larkspur-prod.sales.refunds` r USING (order_id) WHERE DATE_TRUNC(o.placed_at, MONTH) = DATE '2026-03-01'" }
+      """
+    Then the verdict is "The receipt checks out"
+    And the verdict says "The SQL that ran is this computation, with your values"
+    And the verdict says "The run used your values"
+
+  Scenario: A run with other values doesn't check out
+    When I set the parameter "month" to "2026-03-01"
+    And I check the receipt:
+      """
+      { "job_id": "bq-4", "result": [], "parameters": { "month": "2025-12-01" },
+        "executed_sql": "SELECT SUM(o.total) - COALESCE(SUM(r.amount), 0) AS revenue FROM `larkspur-prod.sales.orders` o LEFT JOIN `larkspur-prod.sales.refunds` r USING (order_id) WHERE DATE_TRUNC(o.placed_at, MONTH) = @month" }
+      """
+    Then the verdict is "Don’t trust this result"
+    And the verdict says "The run used other values for month"

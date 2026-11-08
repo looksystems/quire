@@ -434,6 +434,7 @@
     if (!pane.file) return
     latestText = text
     pane.dirty = text !== savedText
+    pane.edits++
     onedit?.(pane.file, text)
     clearTimeout(saveTimer)
     if (pane.dirty && settings.current.autoSave) saveTimer = window.setTimeout(() => void flushSave(), SAVE_DELAY)
@@ -470,6 +471,11 @@
     const ok = await flushSave()
     if (ok) await checkHeadings()
     return ok
+  }
+
+  /** The note's text with unsaved edits, if it has any. */
+  export function unsavedText(): string | null {
+    return pane.dirty && pane.file ? latestText : null
   }
 
   export async function flushSave(): Promise<boolean> {

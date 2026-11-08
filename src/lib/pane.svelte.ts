@@ -8,6 +8,8 @@ export class PaneState {
   loading = $state(false)
   /** Edited in this pane and not saved yet. */
   dirty = $state(false)
+  /** Bumped on every edit (for things that follow unsaved text, like Problems). */
+  edits = $state(0)
   outline = $state<OutlineItem[]>([])
   activeHeading = $state<string | null>(null)
   canBack = $state(false)

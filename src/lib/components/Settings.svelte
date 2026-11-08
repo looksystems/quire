@@ -202,6 +202,7 @@
     <p class="hint">Recorded as <code>human:{s.okfActor || account || 'your-name'}</code> when you create a concept or mark one verified.</p>
     <label class="check"><input type="checkbox" checked={s.problemsMissingIndex} onchange={(e) => settings.set('problemsMissingIndex', e.currentTarget.checked)} /> List bundle folders without an index.md in Problems</label>
     <p class="hint">OKF bundles can have an index.md in any folder; turn this on if yours should have one in every folder.</p>
+    <label class="check"><input type="checkbox" checked={s.problemsOrphans} onchange={(e) => settings.set('problemsOrphans', e.currentTarget.checked)} /> List notes nothing links to in Problems</label>
     <p class="hint">When you rename or move a note or folder, links to it in other notes (and relative links inside it) can be changed to match. Quire always asks before changing more than one file.</p>
   </section>
 

@@ -60,6 +60,8 @@ export class NoteIndexState {
    * links and backlinks still cover everything (the bundle around it).
    */
   scope = $state<string | null>(null)
+  /** Notes the Problems list has something about (for `has:problems`). */
+  problemPaths = $state<Set<string>>(new Set())
   #inScope(path: string): boolean {
     return !this.scope || isUnder(path, this.scope)
   }
@@ -300,6 +302,11 @@ export class NoteIndexState {
       }
       case 'has':
       case 'no': {
+        if (v === 'problems' || v === 'problem') {
+          const has = this.problemPaths.has(path)
+          ok = f.key === 'has' ? has : !has
+          break
+        }
         const val = i?.data[f.value]
         const has = val !== undefined && val !== null && val !== '' && !(Array.isArray(val) && !val.length)
         // `no:` means front matter without it (notes with none at all, like index.md, aren't "missing" fields).
@@ -380,7 +387,9 @@ export class NoteIndexState {
     const links = new Set<string>()
     const out: [string, string][] = []
     for (const [to, list] of this.#backlinks) {
+      if (!this.#inScope(to)) continue
       for (const { from } of list) {
+        if (!this.#inScope(from)) continue
         const key = from + '\n' + to
         if (!links.has(key)) {
           links.add(key)
@@ -394,6 +403,7 @@ export class NoteIndexState {
     for (const [key, list] of this.#tags) {
       tagNames.set(key, list[0]?.mention.value ?? key)
       for (const { path } of list) {
+        if (!this.#inScope(path)) continue
         const k = path + '\n' + key
         if (!tagged.has(k)) {
           tagged.add(k)
@@ -401,7 +411,7 @@ export class NoteIndexState {
         }
       }
     }
-    return { notes: this.#notes, links: out, tagged: tagEdges, tagNames }
+    return { notes: this.#notes.filter((p) => this.#inScope(p)), links: out, tagged: tagEdges, tagNames }
   }
 
   /** Every tag with the number of notes carrying it, most used first. */
