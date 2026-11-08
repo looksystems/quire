@@ -2067,6 +2067,7 @@
         onrecent={(r, e) => openRecent(r, e.metaKey)}
         onremoverecent={(r) => removeRecent(r.path)}
         onclearrecent={clearRecent}
+        onsettings={() => void openSettings()}
       />
     {/if}
   </main>

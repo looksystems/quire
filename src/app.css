@@ -601,6 +601,16 @@ kbd {
   display: flex;
   gap: 10px;
 }
+/* Square, as tall as the buttons beside it. */
+.btn.welcome-settings {
+  padding: 6px;
+  aspect-ratio: 1;
+  justify-content: center;
+  color: var(--fg-muted);
+}
+.btn.welcome-settings:hover {
+  color: var(--fg);
+}
 .drop-hint {
   color: var(--fg-faint);
   font-size: 12px;

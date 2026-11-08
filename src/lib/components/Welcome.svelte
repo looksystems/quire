@@ -10,8 +10,9 @@
     onrecent: (r: Recent, e: MouseEvent) => void
     onremoverecent: (r: Recent) => void
     onclearrecent: () => void
+    onsettings: () => void
   }
-  let { recent, onopenfile, onopenfolder, onrecent, onremoverecent, onclearrecent }: Props = $props()
+  let { recent, onopenfile, onopenfolder, onrecent, onremoverecent, onclearrecent, onsettings }: Props = $props()
 
   // Offer (once, dismissible) to become the default app for Markdown files.
   const DISMISS_KEY = 'quire:defaultAppOfferDismissed'
@@ -49,6 +50,18 @@
     <div class="welcome-actions">
       <button class="btn primary" onclick={onopenfile}>Open File… <kbd>⇧⌘O</kbd></button>
       <button class="btn" onclick={onopenfolder}>Open Folder… <kbd>⌥⌘O</kbd></button>
+      <button class="btn welcome-settings" title="Settings (⌘,)" aria-label="Settings" onclick={onsettings}>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <path
+            d="M6.24 3.43 L6.61 1.45 L9.39 1.45 L9.76 3.43 L11.08 4.19 L12.98 3.52 L14.37 5.93 L12.84 7.23 L12.84 8.77 L14.37 10.07 L12.98 12.48 L11.08 11.81 L9.76 12.57 L9.39 14.55 L6.61 14.55 L6.24 12.57 L4.92 11.81 L3.02 12.48 L1.63 10.07 L3.16 8.77 L3.16 7.23 L1.63 5.93 L3.02 3.52 L4.92 4.19Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linejoin="round"
+          />
+          <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3" />
+        </svg>
+      </button>
     </div>
     <p class="drop-hint">or drop a file or folder here</p>
     {#if offer}
