@@ -50,6 +50,7 @@ mockIPC(
         if (payload.folder) q.set('folder', payload.folder)
         if (payload.file) q.set('file', payload.file)
         if (payload.anchor) q.set('anchor', payload.anchor)
+        if (payload.discover) q.set('discover', '1')
         ;(window as any).__lastOpenWindow = { ...payload }
         console.log('[mock] open_window', JSON.stringify(payload))
         window.open(`/?${q}`, '_blank')

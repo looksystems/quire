@@ -227,6 +227,15 @@
     <label class="check"><input type="checkbox" checked={s.statusBar} onchange={(e) => settings.set('statusBar', e.currentTarget.checked)} /> Show status bar (words, reading time, progress)</label>
     <label class="check"><input type="checkbox" checked={s.restoreSession} onchange={(e) => settings.set('restoreSession', e.currentTarget.checked)} /> Reopen windows, tabs and panes on launch</label>
     <div class="row">
+      <span class="label wide">Open the whole bundle or repository</span>
+      <div class="segmented" role="radiogroup" aria-label="Open the whole bundle or repository">
+        {#each [['ask', 'Offer'], ['always', 'Always'], ['never', 'Never']] as [id, text] (id)}
+          <button role="radio" aria-checked={s.openEnclosing === id} class:on={s.openEnclosing === id} onclick={() => settings.set('openEnclosing', id as 'ask' | 'always' | 'never')}>{text}</button>
+        {/each}
+      </div>
+    </div>
+    <p class="hint">When a note or folder you open is inside an OKF bundle or a git repository, Quire can open that instead, so links, search, the bundle’s index and log work across all of it.</p>
+    <div class="row">
       <span class="label wide">Closing the last pane</span>
       <div class="segmented" role="radiogroup" aria-label="Closing the last pane">
         <button role="radio" aria-checked={s.closeLastPane === 'blank'} class:on={s.closeLastPane === 'blank'} onclick={() => settings.set('closeLastPane', 'blank')}>Keep folder open</button>

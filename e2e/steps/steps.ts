@@ -33,6 +33,20 @@ Given('the folder around the vault is a git repository', async ({ world }) => {
   world.mkdir('../.git')
 })
 
+Then('Quire offers {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.root-offer')).toContainText(text)
+})
+
+Then('nothing is offered', async ({ world }) => {
+  await world.settle()
+  await expect(world.page.locator('.root-offer')).toHaveCount(0)
+})
+
+When('I click {string} in the offer', async ({ world }, label: string) => {
+  await world.page.locator('.root-offer').getByRole('button', { name: label, exact: true }).click()
+  await world.settle(600)
+})
+
 Then('the open folder is {string}', async ({ world }, rel: string) => {
   const want = world.abs(rel)
   await expect.poll(() => world.page.evaluate(() => (window as any).__root?.())).toBe(want)

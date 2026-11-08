@@ -1,53 +1,80 @@
 Feature: Opening a note or folder inside a bundle or repository
   A note opened from Finder starts on its own folder. When that folder is inside an
-  OKF bundle or a git repository, Quire offers to open the whole thing instead, and
-  remembers the answer.
+  OKF bundle or a git repository, Quire offers (in a banner) to open the whole thing,
+  and remembers the answer.
 
   Scenario: A note from Finder offers its OKF bundle
     Given the "okf" vault
-    And I will answer "Open “okf”"
     When I open "metrics/churn-rate.md" from Finder
-    Then I was asked "Open the whole bundle?"
-    And the question said "“metrics” is inside the OKF bundle “okf”"
-    And the open folder is "."
+    Then the open folder is "metrics"
+    And Quire offers "metrics is inside the OKF bundle okf"
+    And I was not asked anything
+    When I click "Open “okf”" in the offer
+    Then the open folder is "."
+    And nothing is offered
+    And I see the note "Churn Rate"
     When I choose "Add Log Entry"
     Then "log.md" contains "[Churn Rate](/metrics/churn-rate.md)"
     And "metrics/log.md" does not exist
 
-  Scenario: Keeping just the note's folder, and not being asked again
+  Scenario: Not now keeps the folder, and isn't offered again for it
     Given the "okf" vault
-    And I will answer "Open “metrics” Only"
     When I open "metrics/churn-rate.md" from Finder
-    Then the open folder is "metrics"
+    And I click "Not now" in the offer
+    Then nothing is offered
     When I open "metrics/churn-rate.md" from Finder
-    Then I was not asked anything
+    Then nothing is offered
     And the open folder is "metrics"
+
+  Scenario: The answer is remembered for the folder
+    Given the "okf" vault
+    When I open "metrics/churn-rate.md" from Finder
+    And I click "Open “okf”" in the offer
+    When I open "metrics/churn-rate.md" from Finder
+    Then nothing is offered
+    And the open folder is "."
+
+  Scenario: Always opens the whole bundle from then on
+    Given the "okf" vault
+    When I open "metrics/churn-rate.md" from Finder
+    And I click "Always" in the offer
+    Then the open folder is "."
+    When I open "tables/orders.md" from Finder
+    Then nothing is offered
+    And the open folder is "."
+
+  Scenario: Never stops offering
+    Given the "okf" vault
+    When I open "metrics/churn-rate.md" from Finder
+    And I click "Never" in the offer
+    When I open "tables/orders.md" from Finder
+    Then nothing is offered
+    And the open folder is "tables"
 
   Scenario: A note from Finder offers its git repository
     Given the "basic" vault
     And the vault is a git repository
-    And I will answer "Open “basic”"
     When I open "sub/Deep.md" from Finder
-    Then I was asked "Open the whole repository?"
-    And the open folder is "."
+    Then Quire offers "sub is inside the repository basic"
+    When I click "Open “basic”" in the offer
+    Then the open folder is "."
 
   Scenario: A bundle inside a repository offers both
     Given the "okf" vault
     And the folder around the vault is a git repository
-    And I will answer "No"
     When I open "metrics/churn-rate.md" from Finder
-    Then I was asked "Open a larger folder?"
-    And the question said "in the repository"
-    And the open folder is ".."
+    Then Quire offers "inside the OKF bundle okf, in the repository"
+    When I click "Open Bundle “okf”" in the offer
+    Then the open folder is "."
 
   Scenario: A folder that isn't inside anything opens as it is
     Given the "basic" vault
     When I open "sub/Deep.md" from Finder
-    Then I was not asked anything
+    Then nothing is offered
     And the open folder is "sub"
 
-  Scenario: Opening the vault itself doesn't ask
+  Scenario: Opening the vault itself offers nothing
     Given the "okf" vault
     When I open "metrics/churn-rate.md"
-    Then I was not asked anything
+    Then nothing is offered
     And the open folder is "."

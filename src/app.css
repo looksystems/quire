@@ -1833,3 +1833,47 @@ body.ql-preview .markdown-body {
   margin: -2px 0;
   outline: none;
 }
+
+/* The bundle / repository a newly opened folder is inside, offered (Settings › Windows). */
+.root-offer {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 125;
+  width: min(380px, calc(100vw - 32px));
+  padding: 12px 34px 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  animation: preview-in 0.15s ease-out;
+}
+.root-offer p {
+  margin: 0 0 10px;
+  color: var(--fg-muted);
+  line-height: 1.45;
+}
+.root-offer strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.root-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.root-offer-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  border: 0;
+  background: none;
+  color: var(--fg-faint);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.root-offer-close:hover {
+  color: var(--fg);
+}

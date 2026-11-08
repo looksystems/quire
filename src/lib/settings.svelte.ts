@@ -37,6 +37,8 @@ export interface Settings {
   okfActor: string
   /** Inserting links (completion, dragging a note in): wikilinks, Markdown links, or Markdown in OKF bundles. */
   linkStyle: 'auto' | 'wikilink' | 'markdown'
+  /** A folder opened inside an OKF bundle or git repository: offer the whole thing, open it, or neither. */
+  openEnclosing: 'ask' | 'always' | 'never'
 }
 
 export const DEFAULTS: Settings = {
@@ -57,6 +59,7 @@ export const DEFAULTS: Settings = {
   noteTitles: true,
   okfActor: '',
   linkStyle: 'auto',
+  openEnclosing: 'ask',
 }
 
 export const FONT_STACKS: Record<DocFont, string> = {
@@ -76,6 +79,7 @@ function sanitize(raw: Record<string, unknown>): Settings {
   if (!['hover', 'quicklook', 'off'].includes(s.linkPreview)) s.linkPreview = DEFAULTS.linkPreview
   if (!['ask', 'always', 'never'].includes(s.updateLinks)) s.updateLinks = DEFAULTS.updateLinks
   if (!['auto', 'wikilink', 'markdown'].includes(s.linkStyle)) s.linkStyle = DEFAULTS.linkStyle
+  if (!['ask', 'always', 'never'].includes(s.openEnclosing)) s.openEnclosing = DEFAULTS.openEnclosing
   if (!['narrow', 'medium', 'wide', 'full', 'custom'].includes(s.pageWidth)) s.pageWidth = DEFAULTS.pageWidth
   // Before presets there was only the slider: a moved slider becomes Custom.
   if (raw.pageWidth === undefined && typeof raw.width === 'number' && raw.width !== 780) s.pageWidth = 'custom'

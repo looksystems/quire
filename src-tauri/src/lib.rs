@@ -232,9 +232,13 @@ async fn open_window(
     file: Option<String>,
     anchor: Option<String>,
     tab: bool,
+    discover: Option<bool>,
 ) -> Result<(), String> {
     let tab_of = tab.then(|| window.label().to_string());
-    create_window_at(&app, folder, file, anchor, tab_of).map(|_| ()).map_err(|e| e.to_string())
+    let discover = discover.unwrap_or(false);
+    create_window_with(&app, WindowOpts { folder, file, anchor, tab_of, discover, ..Default::default() })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

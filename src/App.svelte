@@ -448,60 +448,84 @@
 
   /** Open a file from a dialog / drop / recents: reuse this window when it makes sense. */
   async function openFileSmart(path: string, newTab = false) {
-    const folder = root && isUnder(path, root) ? root : await discoverRoot(dirname(path))
-    if (newTab) {
-      await openWindow({ folder, file: path, tab: true })
-    } else if (root && isUnder(path, root)) {
-      await view().load(path)
-    } else if (isEmpty) {
-      await setRoot(folder)
+    if (root && isUnder(path, root)) {
+      if (newTab) await openWindow({ folder: root, file: path, tab: true })
+      else await view().load(path)
+      return
+    }
+    const base = dirname(path)
+    const d = await discoverRoot(base)
+    if (isEmpty && !newTab) {
+      await openRootHere(base, d)
       await view().load(path)
     } else {
-      await openWindow({ folder, file: path, tab: true })
+      await openWindow({ folder: d.folder, file: path, tab: true, discover: d.offer.length > 0 })
     }
   }
 
+  type Enclosing = { kind: 'bundle' | 'repository'; path: string }
+  /** Bundles / repositories this window's folder is inside, offered in a banner (Settings › Windows). */
+  let rootOffer = $state<{ base: string; options: Enclosing[] } | null>(null)
+  const shownOffer = $derived(rootOffer && rootOffer.base === root ? rootOffer : null)
+  const ROOT_CHOICE = 'rootChoice'
+  const ENCLOSING: Record<Enclosing['kind'], { the: string; name: string; noun: string }> = {
+    bundle: { the: 'the OKF bundle', name: 'Bundle', noun: 'bundle' },
+    repository: { the: 'the repository', name: 'Repository', noun: 'repository' },
+  }
+
   /**
-   * The folder to open for `base` (the folder being opened, or a file's folder): the OKF
-   * bundle or git repository it's inside, when it's in one and you say so. Asked once
-   * per folder; the answer is remembered.
+   * The folder to open for `base` (the folder being opened, or a file's folder), and the
+   * larger ones still to offer: the OKF bundle (nearest first) and git repository it's
+   * inside. Always opens the first; an earlier answer for this folder is kept.
    */
-  async function discoverRoot(base: string): Promise<string> {
+  async function discoverRoot(base: string): Promise<{ folder: string; offer: Enclosing[] }> {
+    const mode = settings.current.openEnclosing
+    if (mode === 'never') return { folder: base, offer: [] }
     const found = await projectRoots(base).catch(() => null)
-    const options: { kind: 'bundle' | 'repository'; path: string }[] = []
+    const options: Enclosing[] = []
     if (found?.okf && found.okf !== base && isUnder(base, found.okf)) options.push({ kind: 'bundle', path: found.okf })
     if (found?.git && found.git !== base && isUnder(base, found.git) && found.git !== found.okf) options.push({ kind: 'repository', path: found.git })
-    if (!options.length) return base
-    const chosen = pref<Record<string, string>>('rootChoice', {})
-    const known = chosen[base]
-    if (known && (known === base || options.some((o) => o.path === known))) return known
+    if (!options.length) return { folder: base, offer: [] }
+    if (mode === 'always') return { folder: options[0].path, offer: [] }
+    const known = pref<Record<string, string>>(ROOT_CHOICE, {})[base]
+    if (known && (known === base || options.some((o) => o.path === known))) return { folder: known, offer: [] }
+    return { folder: base, offer: options }
+  }
 
-    const name = (p: string) => `“${basename(p)}”`
-    const what = (o: (typeof options)[number]) => (o.kind === 'bundle' ? `the OKF bundle ${name(o.path)}` : `the repository ${name(o.path)}`)
-    const only = `Open ${name(base)} Only`
-    const label = (o: (typeof options)[number]) =>
-      options.length === 1 ? `Open ${name(o.path)}` : `Open ${o.kind === 'bundle' ? 'Bundle' : 'Repository'} ${name(o.path)}`
-    const inside = options.length === 1 ? what(options[0]) : `${what(options[0])}, in ${what(options[1])}`
-    const answer = await message(
-      `${name(base)} is inside ${inside}. Opening ${options.length === 1 ? 'it' : 'one of them'} lets links, search and ${options[0].kind === 'bundle' ? 'the bundle’s index and log' : 'the sidebar'} work across the whole thing.`,
-      {
-        title: options.length === 1 ? `Open the whole ${options[0].kind}?` : 'Open a larger folder?',
-        kind: 'info',
-        buttons:
-          options.length === 1
-            ? { ok: label(options[0]), cancel: only }
-            : { yes: label(options[0]), no: label(options[1]), cancel: only },
-      },
-    ).catch(() => only)
-    const pick =
-      answer === label(options[0]) || answer === 'Ok' || answer === 'Yes'
-        ? options[0].path
-        : options[1] && (answer === label(options[1]) || answer === 'No')
-          ? options[1].path
-          : base
-    // Opening the chosen folder later doesn't ask about the larger ones again.
-    save('rootChoice', { ...chosen, [base]: pick, [pick]: chosen[pick] ?? pick })
-    return pick
+  function rememberRoot(base: string, pick: string) {
+    const chosen = pref<Record<string, string>>(ROOT_CHOICE, {})
+    // Opening the chosen folder later doesn't offer the larger ones again.
+    save(ROOT_CHOICE, { ...chosen, [base]: pick, [pick]: chosen[pick] ?? pick })
+  }
+
+  /** Open `folder` here, offering the bundle / repository it's in. */
+  async function openRootHere(base: string, d: { folder: string; offer: Enclosing[] }) {
+    widened(base, d.folder)
+    await setRoot(d.folder)
+    rootOffer = d.offer.length ? { base, options: d.offer } : null
+  }
+
+  async function acceptOffer(path: string) {
+    if (!rootOffer) return
+    const { base } = rootOffer
+    rememberRoot(base, path)
+    rootOffer = null
+    widened(base, path)
+    await setRoot(path)
+    for (const p of panes.values()) void views[p.id]?.rerender()
+    if (active.file) void tree.reveal(active.file)
+  }
+
+  function dismissOffer(how: 'later' | 'always' | 'never') {
+    if (!rootOffer) return
+    if (how === 'always') {
+      settings.set('openEnclosing', 'always')
+      void acceptOffer(rootOffer.options[0].path)
+      return
+    }
+    if (how === 'never') settings.set('openEnclosing', 'never')
+    else rememberRoot(rootOffer.base, rootOffer.base)
+    rootOffer = null
   }
 
   /** After a larger folder was chosen, a file opened from Finder shows the sidebar. */
@@ -513,14 +537,14 @@
   }
 
   async function openFolderSmart(path: string, newTab = false) {
-    if (!(root && isUnder(path, root))) path = await discoverRoot(path)
+    const d = await discoverRoot(path)
     if (isEmpty && !newTab) {
-      await setRoot(path)
+      await openRootHere(path, d)
       sidebarVisible = true
       sidebarMode = 'files'
       await autoOpenIndex()
     } else {
-      await openWindow({ folder: path, tab: true })
+      await openWindow({ folder: d.folder, tab: true, discover: d.offer.length > 0 })
     }
   }
 
@@ -1689,9 +1713,8 @@
           sidebarVisible = false
         }
         if (e.payload.folder) {
-          const folder = e.payload.discover ? await discoverRoot(e.payload.folder) : e.payload.folder
-          widened(e.payload.folder, folder)
-          await setRoot(folder)
+          const base = e.payload.folder
+          await openRootHere(base, e.payload.discover ? await discoverRoot(base) : { folder: base, offer: [] })
         }
         if (e.payload.file) await view().load(e.payload.file)
         else await autoOpenIndex()
@@ -1747,9 +1770,8 @@
           await restoreSession(init.session)
         } else {
           if (init?.folder) {
-            const folder = init.discover ? await discoverRoot(init.folder) : init.folder
-            widened(init.folder, folder)
-            await setRoot(folder)
+            const base = init.folder
+            await openRootHere(base, init.discover ? await discoverRoot(base) : { folder: base, offer: [] })
           }
           await tick()
           if (init?.file) await view().load(init.file, { anchor: init.anchor })
@@ -1911,6 +1933,23 @@
     <CommandPalette commands={paletteCommands()} onclose={() => (palette = false)} />
   {/if}
 
+  {#if shownOffer}
+    {@const o = shownOffer}
+    {@const many = o.options.length > 1}
+    <div class="root-offer" role="region" aria-label="Open a larger folder">
+      <p>
+        <strong title={o.base}>{basename(o.base)}</strong> is inside {#each o.options as opt, i (opt.path)}{i ? ', in ' : ''}{ENCLOSING[opt.kind].the} <strong title={opt.path}>{basename(opt.path)}</strong>{/each}.
+      </p>
+      <div class="root-offer-actions">
+        {#each o.options as opt, i (opt.path)}
+          <button class="btn" class:primary={i === 0} onclick={() => void acceptOffer(opt.path)}>Open {many ? ENCLOSING[opt.kind].name + ' ' : ''}“{basename(opt.path)}”</button>
+        {/each}
+        <button class="btn" title="Always open the whole {ENCLOSING[o.options[0].kind].noun}" onclick={() => dismissOffer('always')}>Always</button>
+        <button class="btn" title="Don’t offer this again" onclick={() => dismissOffer('never')}>Never</button>
+      </div>
+      <button class="root-offer-close" aria-label="Not now" title="Not now" onclick={() => dismissOffer('later')}>×</button>
+    </div>
+  {/if}
   {#if toast}
     <div class="toast" role="status">
       {toast.msg}

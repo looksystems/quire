@@ -24,8 +24,8 @@ export const readText = (path: string) => invoke<string>('read_text', { path })
 
 export const watchPaths = (root: string | null, files: string[]) => invoke<void>('watch_paths', { root, files })
 
-export const openWindow = (opts: { folder?: string | null; file?: string | null; anchor?: string | null; tab: boolean }) =>
-  invoke<void>('open_window', { folder: opts.folder ?? null, file: opts.file ?? null, anchor: opts.anchor ?? null, tab: opts.tab })
+export const openWindow = (opts: { folder?: string | null; file?: string | null; anchor?: string | null; tab: boolean; discover?: boolean }) =>
+  invoke<void>('open_window', { folder: opts.folder ?? null, file: opts.file ?? null, anchor: opts.anchor ?? null, tab: opts.tab, discover: opts.discover ?? false })
 
 export const setWindowEmpty = (empty: boolean) => invoke<void>('set_window_empty', { empty })
 
