@@ -141,10 +141,7 @@ pub fn restore(app: &AppHandle) -> bool {
     if !crate::settings::flag(app, "restoreSession", true) {
         return false;
     }
-    let Some(saved) = file(app)
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str::<SessionFile>(&s).ok())
-    else {
+    let Some(saved) = file(app).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str::<SessionFile>(&s).ok()) else {
         return false;
     };
     let mut opened = false;
@@ -154,13 +151,13 @@ pub fn restore(app: &AppHandle) -> bool {
             Some((group, label)) if *group == w.group => Some(label.clone()),
             _ => None,
         };
-        let opts = crate::WindowOpts {
+        let opts = crate::windows::WindowOpts {
             session: Some(w.state),
             frame: if tab_of.is_none() { w.frame } else { None },
             tab_of: tab_of.clone(),
             ..Default::default()
         };
-        if let Ok(win) = crate::create_window_with(app, opts) {
+        if let Ok(win) = crate::windows::create(app, opts) {
             opened = true;
             if tab_of.is_none() {
                 current = Some((w.group, win.label().to_string()));

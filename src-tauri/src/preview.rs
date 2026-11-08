@@ -14,12 +14,12 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::error::Result;
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, MenuItemKind};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use ureq::ResponseExt;
 use url::Url;
-use crate::error::Result;
 
 pub const MENU_ID: &str = "link_previews_auto";
 const MAX_BYTES: u64 = 1_500_000;
@@ -45,9 +45,7 @@ fn setting_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 pub fn auto_enabled(app: &AppHandle) -> bool {
-    setting_path(app)
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .is_some_and(|s| s.trim() == "auto")
+    setting_path(app).and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|s| s.trim() == "auto")
 }
 
 pub fn check_item(app: &AppHandle) -> tauri::Result<CheckMenuItem<Wry>> {
@@ -61,10 +59,10 @@ fn set_auto(app: &AppHandle, on: bool) {
         }
         let _ = std::fs::write(p, if on { "auto" } else { "click" });
     }
-    if let Some(menu) = app.menu() {
-        if let Some(MenuItemKind::Check(item)) = find(&menu.items().unwrap_or_default()) {
-            let _ = item.set_checked(on);
-        }
+    if let Some(menu) = app.menu()
+        && let Some(MenuItemKind::Check(item)) = find(&menu.items().unwrap_or_default())
+    {
+        let _ = item.set_checked(on);
     }
     let _ = app.emit("link-previews-changed", on);
 }
@@ -74,10 +72,10 @@ fn find(items: &[MenuItemKind<Wry>]) -> Option<MenuItemKind<Wry>> {
         if item.id().as_ref() == MENU_ID {
             return Some(item.clone());
         }
-        if let MenuItemKind::Submenu(sub) = item {
-            if let Some(found) = find(&sub.items().unwrap_or_default()) {
-                return Some(found);
-            }
+        if let MenuItemKind::Submenu(sub) = item
+            && let Some(found) = find(&sub.items().unwrap_or_default())
+        {
+            return Some(found);
         }
     }
     None
@@ -122,14 +120,12 @@ fn fetch(url: &Url) -> Result<(String, Url)> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(8)))
         .max_redirects(5)
-        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15 Quire/0.1 (link preview)")
+        .user_agent(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15 Quire/0.1 (link preview)",
+        )
         .build()
         .into();
-    let mut resp = agent
-        .get(url.as_str())
-        .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1")
-        .header("Accept-Language", "en")
-        .call()?;
+    let mut resp = agent.get(url.as_str()).header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1").header("Accept-Language", "en").call()?;
     let final_url = Url::parse(&resp.get_uri().to_string()).unwrap_or_else(|_| url.clone());
     if !host_allowed(&final_url) {
         return Err("redirected to a local address".into());
@@ -280,10 +276,11 @@ fn parse(html: &str, base: &Url) -> LinkPreview {
         } else if ltag.starts_with("link") {
             let a = attrs(tag);
             let rel = a.get("rel").map(|r| r.to_ascii_lowercase()).unwrap_or_default();
-            if rel.split_whitespace().any(|r| r == "icon" || r == "apple-touch-icon") && (icon.is_none() || rel.contains("apple")) {
-                if let Some(h) = a.get("href") {
-                    icon = absolute(base, h);
-                }
+            if rel.split_whitespace().any(|r| r == "icon" || r == "apple-touch-icon")
+                && (icon.is_none() || rel.contains("apple"))
+                && let Some(h) = a.get("href")
+            {
+                icon = absolute(base, h);
             }
         } else if ltag.starts_with("title") && title_tag.is_none() {
             let after = start + len + 1;
@@ -315,8 +312,7 @@ pub async fn fetch_link_preview(app: AppHandle, url: String) -> Result<Option<Li
     if let Some(hit) = app.state::<PreviewCache>().0.lock().unwrap().get(&url) {
         return Ok(hit.clone());
     }
-    let result = tauri::async_runtime::spawn_blocking(move || fetch(&parsed).map(|(html, base)| parse(&html, &base)))
-        .await?;
+    let result = tauri::async_runtime::spawn_blocking(move || fetch(&parsed).map(|(html, base)| parse(&html, &base))).await?;
     let preview = match result {
         Ok(p) if p.title.is_some() || p.description.is_some() => Some(p),
         Ok(_) => None,
@@ -363,11 +359,7 @@ fn num(v: Option<&serde_json::Value>) -> Option<f64> {
 }
 
 fn fetch_oembed_blocking(endpoint: &str) -> Result<OEmbed> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(6)))
-        .max_redirects(3)
-        .build()
-        .into();
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(6))).max_redirects(3).build().into();
     let mut resp = agent.get(endpoint).header("Accept", "application/json").call()?;
     let mut buf = Vec::new();
     resp.body_mut().as_reader().take(256_000).read_to_end(&mut buf)?;
@@ -392,8 +384,7 @@ pub async fn fetch_oembed(app: AppHandle, url: String) -> Result<Option<OEmbed>>
     if let Some(hit) = app.state::<OEmbedCache>().0.lock().unwrap().get(&url) {
         return Ok(hit.clone());
     }
-    let result = tauri::async_runtime::spawn_blocking(move || fetch_oembed_blocking(&endpoint).ok())
-        .await?;
+    let result = tauri::async_runtime::spawn_blocking(move || fetch_oembed_blocking(&endpoint).ok()).await?;
     app.state::<OEmbedCache>().0.lock().unwrap().insert(url, result.clone());
     Ok(result)
 }

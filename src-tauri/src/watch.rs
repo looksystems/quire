@@ -1,14 +1,25 @@
+//! Watching a window's folder and open notes, so it shows changes made elsewhere.
+
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
-use crate::AppState;
 use crate::error::Result;
 
-pub type WindowWatcher = Debouncer<RecommendedWatcher>;
+/// Each window's watcher, by label (dropping one stops it).
+#[derive(Default)]
+pub struct Watchers(Mutex<HashMap<String, Debouncer<RecommendedWatcher>>>);
+
+impl Watchers {
+    pub fn stop(&self, label: &str) {
+        self.0.lock().unwrap().remove(label);
+    }
+}
 
 fn canon(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
@@ -18,15 +29,10 @@ fn canon(p: &Path) -> PathBuf {
 /// Emits `fs:file-changed` (payload: the path) when a document changes and `fs:tree-changed`
 /// when something in the folder is added/removed/renamed.
 #[tauri::command]
-pub fn watch_paths(
-    app: AppHandle,
-    window: WebviewWindow,
-    root: Option<String>,
-    files: Vec<String>,
-) -> Result<()> {
+pub fn watch_paths(app: AppHandle, window: WebviewWindow, root: Option<String>, files: Vec<String>) -> Result<()> {
     let label = window.label().to_string();
-    let state = app.state::<AppState>();
-    state.watchers.lock().unwrap().remove(&label);
+    let watchers = app.state::<Watchers>();
+    watchers.stop(&label);
 
     if root.is_none() && files.is_empty() {
         return Ok(());
@@ -72,14 +78,14 @@ pub fn watch_paths(
     for (f, _) in &watched {
         let inside_root = root_path.as_ref().is_some_and(|r| f.starts_with(r));
         // Watch the parent directory: editors often save by replacing the file.
-        if let Some(parent) = f.parent().filter(|_| !inside_root) {
-            if !parents.contains(&parent) {
-                parents.push(parent);
-                w.watch(parent, RecursiveMode::NonRecursive)?;
-            }
+        if let Some(parent) = f.parent().filter(|_| !inside_root)
+            && !parents.contains(&parent)
+        {
+            parents.push(parent);
+            w.watch(parent, RecursiveMode::NonRecursive)?;
         }
     }
 
-    state.watchers.lock().unwrap().insert(label, debouncer);
+    watchers.0.lock().unwrap().insert(label, debouncer);
     Ok(())
 }

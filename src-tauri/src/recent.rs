@@ -27,10 +27,7 @@ fn store_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 pub fn load(app: &AppHandle) -> Vec<Recent> {
-    store_path(app)
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    store_path(app).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
 fn persist(app: &AppHandle, list: &[Recent]) {
@@ -93,11 +90,11 @@ fn rebuild_menu(app: &AppHandle, list: &[Recent]) {
     for top in items {
         let MenuItemKind::Submenu(sub) = top else { continue };
         for child in sub.items().unwrap_or_default() {
-            if let MenuItemKind::Submenu(recent) = child {
-                if recent.id().as_ref() == MENU_ID {
-                    let _ = fill(app, &recent, list);
-                    return;
-                }
+            if let MenuItemKind::Submenu(recent) = child
+                && recent.id().as_ref() == MENU_ID
+            {
+                let _ = fill(app, &recent, list);
+                return;
             }
         }
     }
@@ -131,7 +128,7 @@ pub fn handle_menu(app: &AppHandle, id: &str) -> bool {
     let entry = app.state::<RecentState>().0.lock().unwrap().get(i).cloned();
     if let Some(r) = entry {
         if Path::new(&r.path).exists() {
-            crate::open_paths(app, vec![PathBuf::from(&r.path)]);
+            crate::windows::open_paths(app, vec![PathBuf::from(&r.path)]);
         } else {
             // Gone: drop it rather than opening an error window.
             let mut list = app.state::<RecentState>().0.lock().unwrap().clone();

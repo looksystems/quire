@@ -47,10 +47,10 @@ fn find(items: &[MenuItemKind<Wry>], id: &str) -> Option<MenuItemKind<Wry>> {
         if item.id().as_ref() == id {
             return Some(item.clone());
         }
-        if let MenuItemKind::Submenu(sub) = item {
-            if let Some(found) = find(&sub.items().unwrap_or_default(), id) {
-                return Some(found);
-            }
+        if let MenuItemKind::Submenu(sub) = item
+            && let Some(found) = find(&sub.items().unwrap_or_default(), id)
+        {
+            return Some(found);
         }
     }
     None

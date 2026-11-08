@@ -5,9 +5,9 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::error::Result;
 use regex::RegexBuilder;
 use serde::{Deserialize, Serialize};
-use crate::error::Result;
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
@@ -82,11 +82,7 @@ pub async fn search_files(files: Vec<String>, query: String, opts: SearchOpts) -
     if opts.whole_word {
         pattern = format!(r"\b(?:{pattern})\b");
     }
-    let re = RegexBuilder::new(&pattern)
-        .case_insensitive(!opts.case_sensitive)
-        .size_limit(1 << 20)
-        .build()
-        .map_err(|e| format!("Invalid pattern: {e}"))?;
+    let re = RegexBuilder::new(&pattern).case_insensitive(!opts.case_sensitive).size_limit(1 << 20).build().map_err(|e| format!("Invalid pattern: {e}"))?;
 
     tauri::async_runtime::spawn_blocking(move || {
         let mut out = Vec::new();

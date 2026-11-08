@@ -4,8 +4,8 @@
 //! shows under `@media print`, so printing renders just the document (no
 //! sidebar or toolbars), paginated by WebKit.
 
-use tauri::WebviewWindow;
 use crate::error::Result;
+use tauri::WebviewWindow;
 
 /// Show the system print dialog for this window.
 #[tauri::command]
@@ -18,9 +18,7 @@ pub fn print_window(window: WebviewWindow) -> Result<()> {
 pub fn export_pdf(window: WebviewWindow, path: String) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
-        window
-            .with_webview(move |wv| unsafe { export_pdf_mac(wv, &path) })
-            .map_err(Into::into)
+        window.with_webview(move |wv| unsafe { export_pdf_mac(wv, &path) }).map_err(Into::into)
     }
     #[cfg(not(target_os = "macos"))]
     {

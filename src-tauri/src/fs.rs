@@ -1,18 +1,54 @@
+//! Reading the file system: folders, notes, where a folder sits (bundle, vault,
+//! repository), and when files changed.
+
 use std::cmp::Ordering;
 use std::path::Path;
 
 use ignore::WalkBuilder;
 use serde::Serialize;
+
 use crate::error::Result;
 
 const MARKDOWN_EXTS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "mdwn"];
 const MAX_INDEX: usize = 50_000;
 
 pub fn is_markdown(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| MARKDOWN_EXTS.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false)
+    path.extension().and_then(|e| e.to_str()).map(|e| MARKDOWN_EXTS.contains(&e.to_ascii_lowercase().as_str())).unwrap_or(false)
+}
+
+/// The real path (symlinks resolved), or the path as given if it doesn't exist.
+pub fn canonical(p: &str) -> String {
+    std::fs::canonicalize(p).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| p.to_string())
+}
+
+#[tauri::command]
+pub fn resolve_path(path: String) -> String {
+    canonical(&path)
+}
+
+#[tauri::command]
+pub fn path_kind(path: String) -> &'static str {
+    let p = Path::new(&path);
+    if p.is_dir() {
+        "dir"
+    } else if p.is_file() {
+        "file"
+    } else {
+        "missing"
+    }
+}
+
+/// Last-modified time of a file, in ms since the epoch.
+#[tauri::command]
+pub fn file_modified(path: String) -> Option<u64> {
+    let t = std::fs::metadata(path).ok()?.modified().ok()?;
+    Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
+}
+
+/// Last-modified times of many files at once (ms since the epoch; None if missing).
+#[tauri::command]
+pub fn files_modified(paths: Vec<String>) -> Vec<Option<u64>> {
+    paths.into_iter().map(file_modified).collect()
 }
 
 #[derive(Serialize)]
@@ -24,12 +60,7 @@ pub struct Entry {
 
 fn walker(root: &str, show_hidden: bool) -> WalkBuilder {
     let mut b = WalkBuilder::new(root);
-    b.hidden(!show_hidden)
-        .git_ignore(true)
-        .git_global(true)
-        .git_exclude(true)
-        .require_git(false)
-        .follow_links(false);
+    b.hidden(!show_hidden).git_ignore(true).git_global(true).git_exclude(true).require_git(false).follow_links(false);
     b
 }
 
@@ -84,11 +115,7 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<Entry>> {
             if !is_dir && !is_markdown(p) {
                 return None;
             }
-            Some(Entry {
-                name: e.file_name().to_string_lossy().into_owned(),
-                path: p.to_string_lossy().into_owned(),
-                is_dir,
-            })
+            Some(Entry { name: e.file_name().to_string_lossy().into_owned(), path: p.to_string_lossy().into_owned(), is_dir })
         })
         .collect();
     out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| natural_cmp(&a.name, &b.name)));
@@ -131,8 +158,7 @@ pub async fn read_text(path: String) -> Result<String> {
 
 async fn tokio_read(path: &str) -> Result<Vec<u8>> {
     let path = path.to_string();
-    tauri::async_runtime::spawn_blocking(move || std::fs::read(&path).map_err(|e| format!("{path}: {e}").into()))
-        .await?
+    tauri::async_runtime::spawn_blocking(move || std::fs::read(&path).map_err(|e| format!("{path}: {e}").into())).await?
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -152,9 +178,7 @@ fn declares_okf(index: &Path) -> bool {
     if lines.next().map(str::trim) != Some("---") {
         return false;
     }
-    lines
-        .take_while(|l| !matches!(l.trim_end(), "---" | "..."))
-        .any(|l| l.strip_prefix("okf_version").is_some_and(|r| r.trim_start().starts_with(':')))
+    lines.take_while(|l| !matches!(l.trim_end(), "---" | "...")).any(|l| l.strip_prefix("okf_version").is_some_and(|r| r.trim_start().starts_with(':')))
 }
 
 /// Folders above `path` (a folder, or a file's folder) that could be opened instead:

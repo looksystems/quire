@@ -3,7 +3,7 @@ use tauri::menu::{Menu, MenuItemBuilder, SubmenuBuilder};
 use crate::{appearance, preview, recent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
-use crate::{create_window, focused_window};
+use crate::windows::{focused_window, front_window, new_window};
 
 fn item(app: &AppHandle, id: &str, text: &str, accel: Option<&str>) -> tauri::Result<tauri::menu::MenuItem<Wry>> {
     let mut b = MenuItemBuilder::with_id(id, text);
@@ -167,9 +167,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .build()?;
 
-    let help = SubmenuBuilder::with_id(app, "help_menu", "Help")
-        .item(&item(app, "user_guide", "Quire User Guide", None)?)
-        .build()?;
+    let help = SubmenuBuilder::with_id(app, "help_menu", "Help").item(&item(app, "user_guide", "Quire User Guide", None)?).build()?;
 
     Menu::with_items(app, &[&app_menu, &file, &edit, &view, &go, &window, &help])
 }
@@ -213,6 +211,12 @@ fn tab_action(app: &AppHandle, id: &str) -> bool {
     true
 }
 
+/// Run a menu command from the page (the command palette).
+#[tauri::command]
+pub fn menu_action(app: AppHandle, id: String) {
+    handle(&app, &id);
+}
+
 pub fn handle(app: &AppHandle, id: &str) {
     if let Some(mode) = id.strip_prefix("appearance_") {
         let mode = if mode == "toggle" { toggled(app) } else { mode.to_string() };
@@ -247,7 +251,7 @@ pub fn handle(app: &AppHandle, id: &str) {
         return;
     }
     if id == "new_window" {
-        let _ = create_window(app, None, None, None);
+        let _ = new_window(app);
         return;
     }
     if id == "close_window" {
@@ -260,12 +264,12 @@ pub fn handle(app: &AppHandle, id: &str) {
     if id == "close" && focused_window(app).is_none() {
         return;
     }
-    match focused_window(app).or_else(|| app.webview_windows().into_values().next()) {
+    match front_window(app) {
         Some(w) => {
             let _ = app.emit_to(w.label(), "menu", id);
         }
         None => {
-            let _ = create_window(app, None, None, None);
+            let _ = new_window(app);
         }
     }
 }
@@ -275,10 +279,7 @@ fn toggled(app: &AppHandle) -> String {
     let showing_dark = match appearance::load(app).as_str() {
         "dark" => true,
         "light" => false,
-        _ => focused_window(app)
-            .or_else(|| app.webview_windows().into_values().next())
-            .and_then(|w| w.theme().ok())
-            .is_some_and(|t| t == tauri::Theme::Dark),
+        _ => front_window(app).and_then(|w| w.theme().ok()).is_some_and(|t| t == tauri::Theme::Dark),
     };
     if showing_dark { "light" } else { "dark" }.to_string()
 }
@@ -294,5 +295,5 @@ fn open_guide(app: &AppHandle) {
     let dir = dir.canonicalize().unwrap_or(dir);
     let folder = dir.to_string_lossy().into_owned();
     let file = dir.join("README.md").to_string_lossy().into_owned();
-    let _ = crate::create_window_at(app, Some(folder), Some(file), None, None);
+    let _ = crate::windows::create(app, crate::windows::WindowOpts { folder: Some(folder), file: Some(file), ..Default::default() });
 }

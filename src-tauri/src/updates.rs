@@ -100,10 +100,7 @@ pub fn check_on_launch(app: &AppHandle) {
     if cfg!(debug_assertions) || !crate::settings::flag(app, "autoUpdate", true) {
         return;
     }
-    let last = stamp_path(app)
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| s.trim().parse::<u64>().ok())
-        .unwrap_or(0);
+    let last = stamp_path(app).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
     if now().saturating_sub(last) < DAY {
         return;
     }

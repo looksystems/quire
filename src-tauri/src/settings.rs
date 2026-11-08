@@ -4,9 +4,9 @@
 
 use std::path::PathBuf;
 
+use crate::error::Result;
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
-use crate::error::Result;
 
 fn path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("settings.json"))

@@ -1,7 +1,7 @@
 //! Creating, renaming and trashing notes and folders from the sidebar.
 
-use std::path::{Path, PathBuf};
 use crate::error::Result;
+use std::path::{Path, PathBuf};
 
 /// `base.ext`, or `base 2.ext`, `base 3.ext`… — the first name not taken in `dir`.
 fn unique(dir: &Path, base: &str, ext: &str) -> PathBuf {
@@ -60,13 +60,13 @@ pub fn rename_path(path: String, name: String, dry_run: Option<bool>) -> Result<
     let name = check_name(&name)?;
     let parent = from.parent().ok_or("Can’t rename this item.")?;
     let mut file = name.to_string();
-    if from.is_file() {
-        if let Some(ext) = from.extension().map(|e| e.to_string_lossy().to_lowercase()) {
-            let new_ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase());
-            let both_md = crate::fs::is_markdown(from) && crate::fs::is_markdown(Path::new(name));
-            if new_ext.as_deref() != Some(ext.as_str()) && !both_md {
-                file = format!("{name}.{}", from.extension().unwrap().to_string_lossy());
-            }
+    if from.is_file()
+        && let Some(ext) = from.extension().map(|e| e.to_string_lossy().to_lowercase())
+    {
+        let new_ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase());
+        let both_md = crate::fs::is_markdown(from) && crate::fs::is_markdown(Path::new(name));
+        if new_ext.as_deref() != Some(ext.as_str()) && !both_md {
+            file = format!("{name}.{}", from.extension().unwrap().to_string_lossy());
         }
     }
     let to = parent.join(&file);
@@ -106,9 +106,8 @@ pub fn move_path(path: String, dir: String) -> Result<String> {
     if to.exists() {
         return Err(format!("“{}” already exists in “{}”.", name.to_string_lossy(), dir.file_name().unwrap_or_default().to_string_lossy()).into());
     }
-    std::fs::rename(from, &to).map_err(|e| {
-        if e.raw_os_error() == Some(18) { "Can’t move between disks — use Finder for that.".to_string() } else { e.to_string() }
-    })?;
+    std::fs::rename(from, &to)
+        .map_err(|e| if e.raw_os_error() == Some(18) { "Can’t move between disks — use Finder for that.".to_string() } else { e.to_string() })?;
     Ok(to.to_string_lossy().into_owned())
 }
 
@@ -249,11 +248,12 @@ pub fn replace_in_lines(edits: Vec<LineEdit>) -> Result<Vec<String>> {
         let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
         let mut dirty = false;
         for e in &edits {
-            if let Some(l) = lines.get_mut(e.line.wrapping_sub(1)) {
-                if !e.old.is_empty() && l.contains(&e.old) {
-                    *l = l.replace(&e.old, &e.new);
-                    dirty = true;
-                }
+            if let Some(l) = lines.get_mut(e.line.wrapping_sub(1))
+                && !e.old.is_empty()
+                && l.contains(&e.old)
+            {
+                *l = l.replace(&e.old, &e.new);
+                dirty = true;
             }
         }
         if dirty {

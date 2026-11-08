@@ -104,6 +104,12 @@ enum Choice {
     Cancel,
 }
 
+/// The prompt was answered: what was chosen.
+fn answered(res: MessageDialogResult) -> Choice {
+    end_prompt();
+    choice(res)
+}
+
 fn choice(res: MessageDialogResult) -> Choice {
     match res {
         MessageDialogResult::Yes => Choice::Save,
@@ -157,7 +163,7 @@ pub fn on_close_requested(app: &AppHandle, label: &str) -> bool {
         dialog = dialog.parent(&w);
     }
     let handle = app.clone();
-    dialog.show_with_result(move |res| match { end_prompt(); choice(res) } {
+    dialog.show_with_result(move |res| match answered(res) {
         Choice::Save => save_then(handle, vec![label.clone()], move |app, ok| {
             if ok {
                 close(app, &label)
@@ -194,33 +200,25 @@ pub fn quit(app: &AppHandle) {
     };
     let handle = app.clone();
     // Attach to a window with unsaved edits (the focused one if it has some).
-    let parent = crate::focused_window(app)
-        .filter(|w| labels.iter().any(|l| l == w.label()))
-        .or_else(|| app.get_webview_window(&labels[0]));
+    let parent = crate::windows::focused_window(app).filter(|w| labels.iter().any(|l| l == w.label())).or_else(|| app.get_webview_window(&labels[0]));
     if let Some(w) = &parent {
         let _ = w.set_focus();
     }
-    let mut dialog = app
-        .dialog()
-        .message("Your changes will be lost if you don’t save them.")
-        .title(msg)
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::YesNoCancelCustom(
-            if notes.len() == 1 { SAVE.into() } else { "Save All".into() },
-            DONT_SAVE.into(),
-            "Cancel".into(),
-        ));
+    let mut dialog =
+        app.dialog().message("Your changes will be lost if you don’t save them.").title(msg).kind(MessageDialogKind::Warning).buttons(
+            MessageDialogButtons::YesNoCancelCustom(if notes.len() == 1 { SAVE.into() } else { "Save All".into() }, DONT_SAVE.into(), "Cancel".into()),
+        );
     if let Some(w) = &parent {
         dialog = dialog.parent(w);
     }
-    dialog.show_with_result(move |res| match { end_prompt(); choice(res) } {
-            Choice::Discard => exit(&handle),
-            Choice::Cancel => {}
-            Choice::Save => save_then(handle, labels, |app, ok| {
-                // A save failed (the window shows why): stay open.
-                if ok {
-                    exit(app)
-                }
-            }),
-        });
+    dialog.show_with_result(move |res| match answered(res) {
+        Choice::Discard => exit(&handle),
+        Choice::Cancel => {}
+        Choice::Save => save_then(handle, labels, |app, ok| {
+            // A save failed (the window shows why): stay open.
+            if ok {
+                exit(app)
+            }
+        }),
+    });
 }

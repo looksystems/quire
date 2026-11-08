@@ -1,8 +1,8 @@
 //! "Make Quire the default app for Markdown files" (macOS Launch Services).
 
+use crate::error::Result;
 use serde::Serialize;
 use tauri::AppHandle;
-use crate::error::Result;
 
 /// Markdown's content types (the first is the long-standing one; macOS may also know the second).
 #[cfg(target_os = "macos")]
@@ -20,9 +20,9 @@ pub struct DefaultAppStatus {
 mod ls {
     use std::ffi::c_void;
 
+    use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject};
-    use objc2::msg_send;
     use objc2_foundation::NSString;
 
     type CFStringRef = *const c_void;
