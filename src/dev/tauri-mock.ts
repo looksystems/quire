@@ -32,6 +32,7 @@ mockIPC(
       case 'create_folder':
       case 'rename_path':
       case 'move_path':
+      case 'folder_stats':
       case 'trash_path':
       case 'replace_in_lines':
       case 'save_attachment':

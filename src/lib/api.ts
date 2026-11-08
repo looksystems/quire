@@ -162,6 +162,8 @@ export const createNote = (dir: string, name?: string) => invoke<string>('create
 export const createFolder = (dir: string) => invoke<string>('create_folder', { dir })
 export const renamePath = (path: string, name: string, dryRun = false) => invoke<string>('rename_path', { path, name, dryRun })
 export const movePath = (path: string, dir: string) => invoke<string>('move_path', { path, dir })
+/** Files in a folder on disk, hidden ones included (Finder's .DS_Store aside). */
+export const folderStats = (path: string) => invoke<{ files: number; hidden: number }>('folder_stats', { path })
 export const replaceInLines = (edits: { path: string; line: number; old: string; new: string }[]) =>
   invoke<string[]>('replace_in_lines', { edits })
 export const saveAttachment = (dir: string, name: string, data: string) => invoke<string>('save_attachment', { dir, name, data })

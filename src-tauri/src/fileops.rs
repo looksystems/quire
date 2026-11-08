@@ -111,6 +111,43 @@ pub fn move_path(path: String, dir: String) -> Result<String, String> {
     Ok(to.to_string_lossy().into_owned())
 }
 
+/// What's inside a folder, counted on disk (not just what the sidebar shows).
+#[derive(serde::Serialize, Default, Debug, PartialEq)]
+pub struct FolderStats {
+    /// Every file, at any depth, hidden ones included.
+    files: u64,
+    /// Of those, the hidden ones (name starts with ".", or inside a hidden folder).
+    hidden: u64,
+}
+
+/// Count a folder's files. Finder's `.DS_Store` bookkeeping isn't counted; symlinks are
+/// counted, not followed.
+#[tauri::command]
+pub fn folder_stats(path: String) -> FolderStats {
+    fn walk(dir: &Path, hidden: bool, out: &mut FolderStats) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            if name == ".DS_Store" {
+                continue;
+            }
+            let h = hidden || name.starts_with('.');
+            match e.file_type() {
+                Ok(t) if t.is_dir() => walk(&e.path(), h, out),
+                Ok(_) => {
+                    out.files += 1;
+                    out.hidden += h as u64;
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    let mut out = FolderStats::default();
+    walk(Path::new(&path), false, &mut out);
+    out
+}
+
 /// A file name safe to create: no path separators, not hidden; split into stem and extension.
 fn file_parts(name: &str) -> (String, String) {
     let clean: String = name.trim().chars().map(|c| if c == '/' || c == ':' { '-' } else { c }).collect();
@@ -271,6 +308,21 @@ mod tests {
         assert!(move_path(p("a"), p("a/inner")).is_err(), "into itself");
         let f = move_path(p("a"), p("b")).unwrap();
         assert!(f.ends_with("/b/a") && dir.join("b/a/n.md").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn counts_hidden_files() {
+        let dir = std::env::temp_dir().join(format!("quire-stats-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".git/objects")).unwrap();
+        std::fs::create_dir_all(dir.join("empty")).unwrap();
+        std::fs::write(dir.join(".DS_Store"), "").unwrap();
+        std::fs::write(dir.join(".env"), "").unwrap();
+        std::fs::write(dir.join(".git/objects/x"), "").unwrap();
+        std::fs::write(dir.join("a.md"), "").unwrap();
+        let d = |p: &str| dir.join(p).to_string_lossy().to_string();
+        assert_eq!(folder_stats(d("")), FolderStats { files: 3, hidden: 2 });
+        assert_eq!(folder_stats(d("empty")), FolderStats { files: 0, hidden: 0 });
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -71,6 +71,19 @@ function devFs(): Plugin {
       fs.copyFileSync(src, p)
       return p
     },
+    folder_stats: ({ path: p }) => {
+      const out = { files: 0, hidden: 0 }
+      const walk = (d: string, h: boolean) => {
+        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+          if (e.name === '.DS_Store') continue
+          const hid = h || e.name.startsWith('.')
+          if (e.isDirectory()) walk(path.join(d, e.name), hid)
+          else (out.files++, hid && out.hidden++)
+        }
+      }
+      walk(p, false)
+      return out
+    },
     move_path: ({ path: p, dir }) => {
       const to = path.join(dir, path.basename(p))
       if ((dir + '/').startsWith(p + '/')) throw 'A folder can’t be moved into itself.'

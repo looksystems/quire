@@ -53,6 +53,7 @@
     createFolder,
     renamePath,
     movePath,
+    folderStats,
     trashPath,
     replaceInLines,
   } from './lib/api'
@@ -534,6 +535,9 @@
 
   const entryName = (e: Entry) => (e.is_dir ? e.name : displayName(e.name))
   const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+  /** "12 files, including 3 hidden ones" / "2 hidden files". */
+  const folderContents = ({ files, hidden }: { files: number; hidden: number }) =>
+    hidden === files ? plural(files, 'hidden file') : hidden ? `${plural(files, 'file')}, including ${hidden} hidden` : plural(files, 'file')
 
   /**
    * Rename or move `entry` to `to` (by `run`), keeping links to it — and relative links
@@ -544,7 +548,7 @@
     const from = entry.path
     const inside = (p: string) => p === from || isUnder(p, from)
     const mode = settings.current.updateLinks
-    const moving = entry.is_dir ? index.files.filter(inside) : [from]
+    const stats = entry.is_dir ? await folderStats(from) : { files: 1, hidden: 0 }
     const links = notes.linksTouching(inside)
     const resolve = (t: string, f: string) => index.resolve(t, f, root)
     const dirtyOld = [...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!)
@@ -560,12 +564,12 @@
     let update = mode !== 'never' && edits.length > 0
 
     // More than one file affected: moving several, or links in other notes changing (or breaking).
-    if (moving.length > 1 || others.size > 0) {
+    if (stats.files > 1 || others.size > 0) {
       const target = verb === 'Rename' ? `“${entry.is_dir ? basename(to) : displayName(basename(to))}”` : `“${basename(dirname(to)) || dirname(to)}”`
       const title = verb === 'Rename' ? `Rename “${entryName(entry)}” to ${target}?` : `Move “${entryName(entry)}” to ${target}?`
       const files = new Set(edits.map((e) => e.path)).size
       const lines = [
-        entry.is_dir ? `The folder contains ${plural(moving.length, 'file')}.` : '',
+        entry.is_dir && stats.files ? `The folder contains ${folderContents(stats)}.` : '',
         edits.length
           ? mode === 'never'
             ? `${plural(edits.length, 'link')} in ${plural(files, 'note')} will stop working (Settings › Editing › Update links is off).`
@@ -614,12 +618,13 @@
 
   async function trashEntry(entry: Entry) {
     const hit = (p: string | null) => !!p && (p === entry.path || isUnder(p, entry.path))
-    const files = entry.is_dir ? index.files.filter(hit) : [entry.path]
+    // Counted on disk: a folder that looks empty in the sidebar may still hold hidden or non-note files.
+    const stats = entry.is_dir ? await folderStats(entry.path) : null
     const linking = new Set(notes.linksTouching(hit).filter((l) => hit(l.to) && !hit(l.from)).map((l) => l.from))
     const unsaved = [...new Set([...panes.values()].filter((p) => p.dirty && hit(p.file)).map((p) => p.file!))]
-    if (files.length > 1 || linking.size || unsaved.length) {
+    if ((stats && stats.files > 0) || linking.size || unsaved.length) {
       const lines = [
-        entry.is_dir && files.length ? `The folder contains ${plural(files.length, 'file')}.` : '',
+        stats?.files ? `The folder contains ${folderContents(stats)}.` : '',
         linking.size ? `${plural(linking.size, 'other note')} ${linking.size === 1 ? 'links' : 'link'} to ${entry.is_dir ? 'notes in it' : 'it'}; those links will show as missing.` : '',
         unsaved.length ? `Unsaved changes to ${unsaved.length === 1 ? `“${displayName(basename(unsaved[0]))}”` : plural(unsaved.length, 'note')} will be lost.` : '',
       ].filter(Boolean)
@@ -1166,6 +1171,9 @@
   }
 
   // ---------- lifecycle ----------
+
+  // Dev only: drive sidebar file operations from tests (their context menu is native).
+  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry }
 
   onMount(() => {
     const unlisten: Array<Promise<() => void>> = [

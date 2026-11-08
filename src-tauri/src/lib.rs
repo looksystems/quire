@@ -356,6 +356,7 @@ pub fn run() {
             fileops::create_folder,
             fileops::rename_path,
             fileops::move_path,
+            fileops::folder_stats,
             fileops::trash_path,
             fileops::replace_in_lines,
             fileops::save_attachment,
