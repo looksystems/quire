@@ -58,6 +58,8 @@ pnpm tauri build                             # release .app + .dmg
 pnpm check                                   # type-check
 ```
 
+Unit tests: `pnpm test` runs vitest over the pure logic in `src/lib` (links and moves, headings, front matter, tags, search filters, OKF, Problems, computations, Copy as Context) — `src/lib/__tests__/`; `pnpm test:watch` reruns on change.
+
 End-to-end tests: `pnpm test:e2e` runs Gherkin scenarios in `e2e/features/` (editing, files and links, headings, tags, search, OKF, layout) against the app in Chromium, each on a temporary copy of a test vault — see `e2e/README.md`.
 
 `samples/` holds stress-test documents covering every feature and many edge cases; `samples/okf/` is a small OKF bundle (types, statuses, trust tiers, stale concepts, sources and citations, `/`-links, index and log files).
