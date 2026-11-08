@@ -31,6 +31,8 @@ export const setWindowEmpty = (empty: boolean) => invoke<void>('set_window_empty
 
 export const resolvePath = (path: string) => invoke<string>('resolve_path', { path })
 
+/** The OKF bundle and git repository a folder (or a file's folder) is inside, if any. */
+export const projectRoots = (path: string) => invoke<{ okf: string | null; git: string | null }>('project_roots', { path })
 export const pathKind = (path: string) => invoke<'dir' | 'file' | 'missing'>('path_kind', { path })
 
 export type Appearance = 'system' | 'light' | 'dark'

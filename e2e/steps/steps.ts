@@ -21,6 +21,23 @@ Given('I open {string}', async ({ world }, rel: string) => {
   await world.open(rel)
 })
 
+Given('I open {string} from Finder', async ({ world }, rel: string) => {
+  await world.open(rel, { fromFinder: true })
+})
+
+Given('the vault is a git repository', async ({ world }) => {
+  world.mkdir('.git')
+})
+
+Given('the folder around the vault is a git repository', async ({ world }) => {
+  world.mkdir('../.git')
+})
+
+Then('the open folder is {string}', async ({ world }, rel: string) => {
+  const want = world.abs(rel)
+  await expect.poll(() => world.page.evaluate(() => (window as any).__root?.())).toBe(want)
+})
+
 When('I choose {string}', async ({ world }, label: string) => {
   await world.menu(label)
 })
@@ -63,7 +80,8 @@ Then('{string} does not exist', async ({ world }, rel: string) => {
 // ---------- questions (native dialogs, answered by the stand-in) ----------
 
 Given('I will answer {string}', async ({ world }, answer: string) => {
-  await world.page.evaluate((a) => ((window as any).__messageQueue ??= []).push(a), answer)
+  if (world.page.url() === 'about:blank') world.answers.push(answer)
+  else await world.page.evaluate((a) => ((window as any).__messageQueue ??= []).push(a), answer)
 })
 
 Then('I was asked {string}', async ({ world }, title: string) => {

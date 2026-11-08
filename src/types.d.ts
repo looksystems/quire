@@ -20,6 +20,7 @@ interface Window {
     session?: unknown
     /** Opened as a single file from Finder / the command line. */
     hideSidebar?: boolean
+    discover?: boolean
   }
   /** Which UI this window shows ('settings' for the Settings window). */
   __QUIRE_VIEW__?: string

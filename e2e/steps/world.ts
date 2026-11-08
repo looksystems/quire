@@ -44,6 +44,8 @@ export const MENU: Record<string, string> = {
 
 export class World {
   vault = ''
+  /** Answers queued before the page has loaded, handed over as it opens. */
+  answers: string[] = []
 
   constructor(readonly page: Page) {}
 
@@ -60,17 +62,26 @@ export class World {
     return fs.existsSync(this.abs(rel))
   }
 
+  mkdir(rel: string) {
+    fs.mkdirSync(this.abs(rel), { recursive: true })
+  }
+
   useVault(name: string) {
     const src = VAULTS[name]
     if (!src) throw new Error(`No vault "${name}" (known: ${Object.keys(VAULTS).join(', ')})`)
     // realpath: macOS's temp folder is a symlink, and the app works with real paths.
-    this.vault = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `quire-e2e-${name}-`)))
+    // In a folder of its own, named after the vault (as questions name it).
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `quire-e2e-${name}-`)))
+    this.vault = path.join(base, name)
     fs.cpSync(path.join(ROOT, src), this.vault, { recursive: true })
   }
 
   /** Open the vault with `rel` showing, and wait for the link/tag index. */
-  async open(rel: string) {
-    const q = new URLSearchParams({ folder: this.vault, file: this.abs(rel) })
+  async open(rel: string, opts: { fromFinder?: boolean } = {}) {
+    const file = this.abs(rel)
+    // From Finder the window starts on the file's folder, and looks for a larger one.
+    const q = new URLSearchParams(opts.fromFinder ? { folder: path.dirname(file), file, discover: '1' } : { folder: this.vault, file })
+    if (this.answers.length) q.set('answers', JSON.stringify(this.answers.splice(0)))
     await this.page.goto(`/?${q}`)
     await expect(this.page.locator('.doc-area:not(.hidden) .markdown-body')).toBeVisible()
     await this.settle()
@@ -112,7 +123,7 @@ export const test = base.extend<{ world: World }>({
   world: async ({ page }, use) => {
     const world = new World(page)
     await use(world)
-    if (world.vault) fs.rmSync(world.vault, { recursive: true, force: true })
+    if (world.vault) fs.rmSync(path.dirname(world.vault), { recursive: true, force: true })
   },
 })
 

@@ -119,6 +119,28 @@ function devFs(): Plugin {
       return [...changed]
     },
     resolve_path: ({ path: p }) => fs.realpathSync(p),
+    // Port of fs::project_roots_of (src-tauri/src/fs.rs).
+    project_roots: ({ path: p }) => {
+      const start = fs.statSync(p).isDirectory() ? p : path.dirname(p)
+      const home = process.env.HOME ?? ''
+      const up = function* (d: string) {
+        for (; path.dirname(d) !== d && !(home + '/').startsWith(d + '/'); d = path.dirname(d)) yield d
+      }
+      let git: string | null = null
+      for (const d of up(start)) if (fs.existsSync(path.join(d, '.git'))) { git = d; break }
+      let okf: string | null = null
+      let top: string | null = null
+      let run = true
+      for (const d of up(start)) {
+        if (git && !(d + '/').startsWith(git + '/')) break
+        const index = path.join(d, 'index.md')
+        const has = fs.existsSync(index) && fs.statSync(index).isFile()
+        if (has && /^---\r?\n(?:(?!---|\.\.\.)[^\n]*\n)*?okf_version\s*:/.test(fs.readFileSync(index, 'utf8'))) { okf = d; break }
+        if (run && has) top = d
+        else run = false
+      }
+      return { okf: okf ?? (top !== start ? top : null), git }
+    },
     path_kind: ({ path: p }) => (!fs.existsSync(p) ? 'missing' : fs.statSync(p).isDirectory() ? 'dir' : 'file'),
     // Rough port of src-tauri/src/notes.rs (links + tags), for exercising the UI in a browser.
     scan_notes: ({ files }) =>

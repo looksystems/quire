@@ -53,6 +53,9 @@ struct InitState {
     /// Opened as a single file from Finder / the command line: start with the sidebar hidden.
     #[serde(rename = "hideSidebar", skip_serializing_if = "std::ops::Not::not")]
     hide_sidebar: bool,
+    /// Opened from outside the app: offer the bundle or repository it's in instead.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    discover: bool,
 }
 
 #[derive(Default)]
@@ -65,6 +68,7 @@ pub struct WindowOpts {
     pub session: Option<serde_json::Value>,
     pub frame: Option<session::Frame>,
     pub hide_sidebar: bool,
+    pub discover: bool,
 }
 
 fn canonical(p: &str) -> String {
@@ -93,7 +97,7 @@ pub fn create_window_at(
 }
 
 pub fn create_window_with(app: &AppHandle, opts: WindowOpts) -> tauri::Result<WebviewWindow> {
-    let WindowOpts { folder, file, anchor, tab_of, session, frame, hide_sidebar } = opts;
+    let WindowOpts { folder, file, anchor, tab_of, session, frame, hide_sidebar, discover } = opts;
     let n = WINDOW_COUNTER.fetch_add(1, Ordering::SeqCst);
     let label = format!("doc-{n}");
     let restoring = session.is_some();
@@ -104,6 +108,7 @@ pub fn create_window_with(app: &AppHandle, opts: WindowOpts) -> tauri::Result<We
         anchor,
         session,
         hide_sidebar,
+        discover,
     };
     let script = format!(
         "window.__QUIRE_INIT__ = {};",
@@ -204,6 +209,7 @@ pub(crate) fn open_paths(app: &AppHandle, paths: Vec<PathBuf>) {
                         anchor: None,
                         session: None,
                         hide_sidebar: opened_file,
+                        discover: true,
                     },
                 );
                 let _ = w.set_focus();
@@ -214,7 +220,7 @@ pub(crate) fn open_paths(app: &AppHandle, paths: Vec<PathBuf>) {
         let tab_of = focused_window(app)
             .or_else(|| app.webview_windows().into_values().next())
             .map(|w| w.label().to_string());
-        let _ = create_window_with(app, WindowOpts { folder, file, tab_of, hide_sidebar: opened_file, ..Default::default() });
+        let _ = create_window_with(app, WindowOpts { folder, file, tab_of, hide_sidebar: opened_file, discover: true, ..Default::default() });
     }
 }
 
@@ -329,6 +335,7 @@ pub fn run() {
             fs::list_dir,
             fs::list_files,
             fs::read_text,
+            fs::project_roots,
             watch::watch_paths,
             appearance::get_appearance,
             appearance::set_appearance,

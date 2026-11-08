@@ -44,6 +44,7 @@
     removeRecent,
     openWindow,
     pathKind,
+    projectRoots,
     resolvePath,
     setAppearance,
     setWindowEmpty,
@@ -447,19 +448,72 @@
 
   /** Open a file from a dialog / drop / recents: reuse this window when it makes sense. */
   async function openFileSmart(path: string, newTab = false) {
+    const folder = root && isUnder(path, root) ? root : await discoverRoot(dirname(path))
     if (newTab) {
-      await openWindow({ folder: root && isUnder(path, root) ? root : dirname(path), file: path, tab: true })
+      await openWindow({ folder, file: path, tab: true })
     } else if (root && isUnder(path, root)) {
       await view().load(path)
     } else if (isEmpty) {
-      await setRoot(dirname(path))
+      await setRoot(folder)
       await view().load(path)
     } else {
-      await openWindow({ folder: dirname(path), file: path, tab: true })
+      await openWindow({ folder, file: path, tab: true })
     }
   }
 
+  /**
+   * The folder to open for `base` (the folder being opened, or a file's folder): the OKF
+   * bundle or git repository it's inside, when it's in one and you say so. Asked once
+   * per folder; the answer is remembered.
+   */
+  async function discoverRoot(base: string): Promise<string> {
+    const found = await projectRoots(base).catch(() => null)
+    const options: { kind: 'bundle' | 'repository'; path: string }[] = []
+    if (found?.okf && found.okf !== base && isUnder(base, found.okf)) options.push({ kind: 'bundle', path: found.okf })
+    if (found?.git && found.git !== base && isUnder(base, found.git) && found.git !== found.okf) options.push({ kind: 'repository', path: found.git })
+    if (!options.length) return base
+    const chosen = pref<Record<string, string>>('rootChoice', {})
+    const known = chosen[base]
+    if (known && (known === base || options.some((o) => o.path === known))) return known
+
+    const name = (p: string) => `“${basename(p)}”`
+    const what = (o: (typeof options)[number]) => (o.kind === 'bundle' ? `the OKF bundle ${name(o.path)}` : `the repository ${name(o.path)}`)
+    const only = `Open ${name(base)} Only`
+    const label = (o: (typeof options)[number]) =>
+      options.length === 1 ? `Open ${name(o.path)}` : `Open ${o.kind === 'bundle' ? 'Bundle' : 'Repository'} ${name(o.path)}`
+    const inside = options.length === 1 ? what(options[0]) : `${what(options[0])}, in ${what(options[1])}`
+    const answer = await message(
+      `${name(base)} is inside ${inside}. Opening ${options.length === 1 ? 'it' : 'one of them'} lets links, search and ${options[0].kind === 'bundle' ? 'the bundle’s index and log' : 'the sidebar'} work across the whole thing.`,
+      {
+        title: options.length === 1 ? `Open the whole ${options[0].kind}?` : 'Open a larger folder?',
+        kind: 'info',
+        buttons:
+          options.length === 1
+            ? { ok: label(options[0]), cancel: only }
+            : { yes: label(options[0]), no: label(options[1]), cancel: only },
+      },
+    ).catch(() => only)
+    const pick =
+      answer === label(options[0]) || answer === 'Ok' || answer === 'Yes'
+        ? options[0].path
+        : options[1] && (answer === label(options[1]) || answer === 'No')
+          ? options[1].path
+          : base
+    // Opening the chosen folder later doesn't ask about the larger ones again.
+    save('rootChoice', { ...chosen, [base]: pick, [pick]: chosen[pick] ?? pick })
+    return pick
+  }
+
+  /** After a larger folder was chosen, a file opened from Finder shows the sidebar. */
+  function widened(from: string, to: string) {
+    if (to === from) return
+    sidebarAutoHidden = false
+    sidebarVisible = true
+    sidebarMode = 'files'
+  }
+
   async function openFolderSmart(path: string, newTab = false) {
+    if (!(root && isUnder(path, root))) path = await discoverRoot(path)
     if (isEmpty && !newTab) {
       await setRoot(path)
       sidebarVisible = true
@@ -1620,6 +1674,7 @@
   titles.lookup = (p) => (settings.current.noteTitles ? notes.info(p)?.title : undefined)
 
   // Dev only: drive sidebar file operations from tests (their context menu is native).
+  if (import.meta.env.DEV) (window as unknown as { __root: () => string | null }).__root = () => root
   if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast, showOverview, folderIndex, updateIndexes }
 
   onMount(() => {
@@ -1628,12 +1683,16 @@
       win.listen('app:save-all', () => {
         for (const id of order) void views[id]?.flushSave()
       }),
-      win.listen<{ folder: string | null; file: string | null; hideSidebar?: boolean }>('open-path', async (e) => {
+      win.listen<{ folder: string | null; file: string | null; hideSidebar?: boolean; discover?: boolean }>('open-path', async (e) => {
         if (e.payload.hideSidebar) {
           sidebarAutoHidden = true
           sidebarVisible = false
         }
-        if (e.payload.folder) await setRoot(e.payload.folder)
+        if (e.payload.folder) {
+          const folder = e.payload.discover ? await discoverRoot(e.payload.folder) : e.payload.folder
+          widened(e.payload.folder, folder)
+          await setRoot(folder)
+        }
         if (e.payload.file) await view().load(e.payload.file)
         else await autoOpenIndex()
       }),
@@ -1687,7 +1746,11 @@
         if (isSession(init?.session)) {
           await restoreSession(init.session)
         } else {
-          if (init?.folder) await setRoot(init.folder)
+          if (init?.folder) {
+            const folder = init.discover ? await discoverRoot(init.folder) : init.folder
+            widened(init.folder, folder)
+            await setRoot(folder)
+          }
           await tick()
           if (init?.file) await view().load(init.file, { anchor: init.anchor })
           else await autoOpenIndex()

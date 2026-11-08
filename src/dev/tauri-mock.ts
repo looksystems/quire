@@ -17,6 +17,9 @@ const params = new URLSearchParams(location.search)
 if (params.get('view')) window.__QUIRE_VIEW__ = params.get('view')!
 window.__QUIRE_INIT__ = { folder: params.get('folder'), file: params.get('file'), anchor: params.get('anchor') ?? undefined }
 if (params.get('hideSidebar')) window.__QUIRE_INIT__.hideSidebar = true
+if (params.get('discover')) window.__QUIRE_INIT__.discover = true
+// Answers to questions asked while the page starts (tests).
+if (params.get('answers')) (window as any).__messageQueue = JSON.parse(params.get('answers')!)
 // /?restore=1 reopens the last state this tab saved (simulates relaunch).
 if (params.get('restore')) window.__QUIRE_INIT__.session = JSON.parse(localStorage.getItem('mock:session') ?? 'null') ?? undefined
 
@@ -40,6 +43,7 @@ mockIPC(
       case 'import_attachment':
       case 'resolve_path':
       case 'path_kind':
+      case 'project_roots':
         return devfs(cmd, payload)
       case 'open_window': {
         const q = new URLSearchParams()
