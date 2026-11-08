@@ -139,9 +139,13 @@ mockIPC(
       case 'set_unsaved':
         ;(window as any).__unsaved = payload.files
         return null
-      case 'plugin:dialog|message':
-        ;(window as any).__lastMessage = payload
-        return (window as any).__nextMessage ?? 'Cancel'
+      case 'plugin:dialog|message': {
+        const w = window as any
+        w.__lastMessage = payload
+        ;(w.__messages ??= []).push(payload)
+        // Tests queue answers in __messageQueue; __nextMessage answers every question.
+        return w.__messageQueue?.length ? w.__messageQueue.shift() : (w.__nextMessage ?? 'Cancel')
+      }
       case 'plugin:dialog|save':
         return (window as any).__nextSave ?? null
       case 'quick_look_file':

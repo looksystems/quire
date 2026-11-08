@@ -1,0 +1,291 @@
+/** Step definitions: the sentences the .feature files are written in. */
+import { Given, When, Then, expect } from './world'
+
+/** A search-panel chip by its label ("Metric", "#finance"); its count follows the label. */
+const chip = (world: { page: import('@playwright/test').Page }, label: string) =>
+  world.page.locator('.tag-chip', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\d+$`) }).first()
+
+const MODIFIER: Record<string, Record<string, boolean>> = {
+  '⌘': { metaKey: true },
+  '⇧': { shiftKey: true },
+  '⌥': { altKey: true },
+}
+
+// ---------- vault and notes ----------
+
+Given('the {string} vault', async ({ world }, name: string) => {
+  world.useVault(name)
+})
+
+Given('I open {string}', async ({ world }, rel: string) => {
+  await world.open(rel)
+})
+
+When('I choose {string}', async ({ world }, label: string) => {
+  await world.menu(label)
+})
+
+Then('I see the note {string}', async ({ world }, title: string) => {
+  await expect(world.page.locator('.crumbs .last')).toHaveText(title)
+})
+
+Then('the page shows {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.doc-area:not(.hidden) .markdown-body')).toContainText(text)
+})
+
+Then('the message says {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.toast')).toContainText(text)
+})
+
+// ---------- files on disk ----------
+
+Then('{string} contains {string}', async ({ world }, rel: string, text: string) => {
+  await expect.poll(() => (world.exists(rel) ? world.read(rel) : '')).toContain(text)
+})
+
+Then('{string} does not contain {string}', async ({ world }, rel: string, text: string) => {
+  await world.settle()
+  expect(world.read(rel)).not.toContain(text)
+})
+
+Then('{string} contains:', async ({ world }, rel: string, text: string) => {
+  await expect.poll(() => (world.exists(rel) ? world.read(rel) : '')).toContain(text.trim())
+})
+
+Then('{string} exists', async ({ world }, rel: string) => {
+  await expect.poll(() => world.exists(rel)).toBe(true)
+})
+
+Then('{string} does not exist', async ({ world }, rel: string) => {
+  await expect.poll(() => world.exists(rel)).toBe(false)
+})
+
+// ---------- questions (native dialogs, answered by the stand-in) ----------
+
+Given('I will answer {string}', async ({ world }, answer: string) => {
+  await world.page.evaluate((a) => ((window as any).__messageQueue ??= []).push(a), answer)
+})
+
+Then('I was asked {string}', async ({ world }, title: string) => {
+  await expect.poll(() => world.page.evaluate(() => (window as any).__lastMessage?.title ?? '')).toContain(title)
+})
+
+Then('the question said {string}', async ({ world }, text: string) => {
+  await expect.poll(() => world.page.evaluate(() => (window as any).__lastMessage?.message ?? '')).toContain(text)
+})
+
+Then('I was not asked anything', async ({ world }) => {
+  expect(await world.page.evaluate(() => (window as any).__messages?.length ?? 0)).toBe(0)
+})
+
+// ---------- the editor ----------
+
+When('I edit the note', async ({ world }) => {
+  if (!(await world.page.locator('.doc-area:not(.hidden) .source-editor').count())) await world.menu('Edit Markdown')
+  await expect(world.page.locator('.cm-content')).toBeVisible()
+})
+
+When('I go to the end of the note', async ({ world }) => {
+  await world.editor((view) => {
+    view.focus()
+    view.dispatch({ selection: { anchor: view.state.doc.length } })
+  })
+})
+
+When('I go to a new line at the end of the note', async ({ world }) => {
+  await world.editor((view) => {
+    view.focus()
+    const end = view.state.doc.length
+    view.dispatch({ changes: { from: end, insert: '\n' }, selection: { anchor: end + 1 } })
+  })
+})
+
+When('I select {string} in the editor', async ({ world }, text: string) => {
+  await world.editor(
+    (view, text) => {
+      const at = view.state.doc.toString().indexOf(text)
+      if (at < 0) throw new Error(`"${text}" isn't in the note`)
+      view.focus()
+      view.dispatch({ selection: { anchor: at, head: at + text.length } })
+    },
+    text,
+  )
+})
+
+When('I replace {string} with {string} in the editor', async ({ world }, from: string, to: string) => {
+  await world.editor(
+    (view, [from, to]) => {
+      const at = view.state.doc.toString().indexOf(from)
+      if (at < 0) throw new Error(`"${from}" isn't in the note`)
+      view.dispatch({ changes: { from: at, to: at + from.length, insert: to } })
+    },
+    [from, to],
+  )
+})
+
+When('I type {string}', async ({ world }, text: string) => {
+  await world.page.keyboard.type(text)
+  await world.settle(250)
+})
+
+When('I press {string}', async ({ world }, keys: string) => {
+  await world.page.keyboard.press(keys)
+  await world.settle(250)
+})
+
+Then('the current line is {string}', async ({ world }, text: string) => {
+  await expect.poll(() => world.editor((view) => view.state.doc.lineAt(view.state.selection.main.head).text)).toBe(text)
+})
+
+Then('the note in the editor contains {string}', async ({ world }, text: string) => {
+  await expect.poll(() => world.editor((view) => view.state.doc.toString())).toContain(text)
+})
+
+Then('the suggestions include {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.cm-tooltip-autocomplete li', { hasText: text }).first()).toBeVisible()
+})
+
+When('I pick the suggestion {string}', async ({ world }, text: string) => {
+  await world.page.locator('.cm-tooltip-autocomplete li', { hasText: text }).first().click()
+  await world.settle(250)
+})
+
+Then('the note shows as unsaved', async ({ world }) => {
+  await expect(world.page.locator('.save-state.dirty')).toBeVisible()
+})
+
+Then('the note shows as saved', async ({ world }) => {
+  await expect(world.page.locator('.save-state.dirty')).toHaveCount(0)
+})
+
+// ---------- files and folders ----------
+
+When('I click {string} in the sidebar', async ({ world }, rel: string) => {
+  await world.menu('Show Files')
+  await world.page.locator(`.sidebar .tree-row[data-path="${world.abs(rel)}"]`).click()
+  await world.settle(600)
+})
+
+When('I rename {string} to {string}', async ({ world }, rel: string, name: string) => {
+  const path = world.abs(rel)
+  await world.files('renameEntry', { name: path.split('/').pop(), path, is_dir: !rel.endsWith('.md') }, name)
+})
+
+When('I move {string} into {string}', async ({ world }, rel: string, dir: string) => {
+  const path = world.abs(rel)
+  await world.files('moveEntry', { name: path.split('/').pop(), path, is_dir: !rel.endsWith('.md') }, world.abs(dir))
+})
+
+When('I drag {string} onto the folder {string}', async ({ world }, rel: string, dir: string) => {
+  const { page } = world
+  await world.menu('Show Files')
+  const from = page.locator(`.sidebar .tree-row[data-path="${world.abs(rel)}"]`)
+  const to = page.locator(`.sidebar .tree-row[data-path="${world.abs(dir)}"]`)
+  const a = (await from.boundingBox())!
+  const b = (await to.boundingBox())!
+  await page.mouse.move(a.x + 30, a.y + a.height / 2)
+  await page.mouse.down()
+  for (let i = 1; i <= 8; i++) await page.mouse.move(a.x + 30 + ((b.x - a.x) * i) / 8, a.y + a.height / 2 + ((b.y - a.y) * i) / 8)
+  await expect(to).toHaveClass(/drop-target/)
+  await page.mouse.up()
+  await world.settle(600)
+})
+
+When('I move {string} to the Trash', async ({ world }, rel: string) => {
+  const path = world.abs(rel)
+  await world.files('trashEntry', { name: path.split('/').pop(), path, is_dir: !rel.endsWith('.md') })
+})
+
+When('I undo the last change to my files', async ({ world }) => {
+  await world.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await world.menu('Undo')
+  await world.settle(400)
+})
+
+When('I rename the tag {string} to {string}', async ({ world }, from: string, to: string) => {
+  await world.files('renameTag', from, to)
+})
+
+// ---------- search ----------
+
+When('I search for {string}', async ({ world }, query: string) => {
+  await world.menu('Find in Files')
+  await world.page.locator('.search-box input').fill(query)
+  await world.settle(500)
+})
+
+When('I open the search panel', async ({ world }) => {
+  await world.menu('Find in Files')
+})
+
+When(/^I (⌘|⇧|⌥)?-?click the "([^"]+)" chip$/, async ({ world }, mod: string | undefined, label: string) => {
+  await chip(world, label).dispatchEvent('click', mod ? MODIFIER[mod] : {})
+  await world.settle(350)
+})
+
+Then('the search query is {string}', async ({ world }, query: string) => {
+  await expect(world.page.locator('.search-box input')).toHaveValue(query)
+})
+
+Then(/^the search finds (\d+) notes?$/, async ({ world }, n: string) => {
+  await expect(world.page.locator('.search-status')).toContainText(new RegExp(`^${n} note`))
+})
+
+Then('the results are {string}', async ({ world }, names: string) => {
+  const want = names.split(',').map((s) => s.trim()).sort()
+  await expect.poll(async () => (await world.page.locator('.search-results .name').allTextContents()).map((s) => s.trim()).sort()).toEqual(want)
+})
+
+Then(/^the "([^"]+)" chip is (applied|excluded)$/, async ({ world }, label: string, state: string) => {
+  await expect(chip(world, label)).toHaveClass(state === 'applied' ? /\bon\b/ : /\bneg\b/)
+})
+
+// ---------- OKF ----------
+
+Then('the card shows {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.doc-area:not(.hidden) .okf-card')).toContainText(text)
+})
+
+Then('there is no card', async ({ world }) => {
+  await expect(world.page.locator('.doc-area:not(.hidden) .okf-card')).toHaveCount(0)
+})
+
+When(/^I (⌘|⇧|⌥)?-?click the "([^"]+)" pill on the card$/, async ({ world }, mod: string | undefined, text: string) => {
+  const pill = world.page.locator('.doc-area:not(.hidden) .okf-card [data-query]', { hasText: text }).first()
+  await pill.dispatchEvent('click', mod ? MODIFIER[mod] : {})
+  await world.settle(400)
+})
+
+When('I create a concept:', async ({ world }, table: { rowsHash(): Record<string, string> }) => {
+  const fields = table.rowsHash()
+  await world.menu('New Concept…')
+  const form = world.page.locator('.nc')
+  const inputs = form.locator('input')
+  await inputs.nth(0).fill(fields.type ?? '')
+  await inputs.nth(1).fill(fields.title ?? '')
+  await inputs.nth(2).fill(fields.description ?? '')
+  await inputs.nth(3).fill(fields.tags ?? '')
+  await form.locator('button[type=submit]').click()
+  await world.settle(800)
+})
+
+Then('the preview lists {string}', async ({ world }, label: string) => {
+  await expect(world.page.locator('.cp .cp-file', { hasText: label }).first()).toBeVisible()
+})
+
+When('I apply the changes', async ({ world }) => {
+  await world.page.locator('.cp .cp-actions .btn.primary').click()
+  await world.settle(800)
+})
+
+// ---------- layout ----------
+
+Then('the text column is {int}px wide', async ({ world }, px: number) => {
+  // The column's max width is the setting plus 48px padding each side.
+  await expect.poll(async () => Math.round((await world.page.locator('.doc-area:not(.hidden) .markdown-body').boundingBox())!.width)).toBe(px + 96)
+})
+
+Then('the text column fills the pane', async ({ world }) => {
+  const pane = (await world.page.locator('.pane').first().boundingBox())!.width
+  await expect.poll(async () => Math.round((await world.page.locator('.doc-area:not(.hidden) .markdown-body').boundingBox())!.width)).toBe(Math.round(pane))
+})

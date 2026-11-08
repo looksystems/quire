@@ -51,6 +51,8 @@ pnpm tauri build                             # release .app + .dmg
 pnpm check                                   # type-check
 ```
 
+End-to-end tests: `pnpm test:e2e` runs Gherkin scenarios in `e2e/features/` (editing, files and links, headings, tags, search, OKF, layout) against the app in Chromium, each on a temporary copy of a test vault — see `e2e/README.md`.
+
 `samples/` holds stress-test documents covering every feature and many edge cases; `samples/okf/` is a small OKF bundle (types, statuses, trust tiers, stale concepts, sources and citations, `/`-links, index and log files).
 
 `pnpm dev` on its own serves the UI in a normal browser with a mocked Tauri backend (`src/dev/tauri-mock.ts`, plus a dev-only file API in `vite.config.ts`). That's useful for UI work and automated browser testing: open `http://localhost:5173/?folder=/abs/path&file=/abs/path/file.md` and trigger menu commands with `__mock.menu('find')`.

@@ -16,3 +16,8 @@ src-tauri/quicklook/build/
 
 # never commit signing keys
 *.key
+
+# end-to-end tests
+/.features-gen/
+/test-results/
+/playwright-report/

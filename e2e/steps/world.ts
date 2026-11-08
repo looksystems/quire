@@ -1,0 +1,120 @@
+/**
+ * The "world" each scenario runs in: a fresh copy of a test vault in a temporary
+ * folder, and the app open in a browser page. The app talks to a stand-in for the
+ * Tauri backend (src/dev/tauri-mock.ts) that reads and writes those real files.
+ */
+import { expect, type Page } from '@playwright/test'
+import { createBdd, test as base } from 'playwright-bdd'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const ROOT = path.resolve(import.meta.dirname, '../..')
+
+/** Vaults a scenario can start from. */
+export const VAULTS: Record<string, string> = {
+  basic: 'e2e/fixtures/basic',
+  okf: 'samples/okf',
+}
+
+/** Menu items by their label, as scenarios name them. */
+export const MENU: Record<string, string> = {
+  Save: 'save',
+  'Edit Markdown': 'toggle_source',
+  Undo: 'undo',
+  Redo: 'redo',
+  'New Note': 'new_note',
+  'Move to Trash': 'trash_note',
+  'Find in Files': 'find_in_files',
+  'Show Files': 'show_files',
+  'Graph View': 'toggle_graph',
+  'New Concept…': 'new_concept',
+  'Mark Verified': 'okf_verify',
+  'Mark Stable': 'okf_stable',
+  'Mark Draft': 'okf_draft',
+  'Mark Deprecated': 'okf_deprecated',
+  'Add Log Entry': 'okf_log',
+  'Update index.md Files…': 'okf_index',
+  'Toggle Full Width': 'toggle_width',
+  'Page Width: Narrow': 'width_narrow',
+  'Page Width: Medium': 'width_medium',
+  'Page Width: Wide': 'width_wide',
+  'Page Width: Full': 'width_full',
+}
+
+export class World {
+  vault = ''
+
+  constructor(readonly page: Page) {}
+
+  /** A path inside the vault. */
+  abs(rel: string): string {
+    return path.join(this.vault, rel)
+  }
+
+  read(rel: string): string {
+    return fs.readFileSync(this.abs(rel), 'utf8')
+  }
+
+  exists(rel: string): boolean {
+    return fs.existsSync(this.abs(rel))
+  }
+
+  useVault(name: string) {
+    const src = VAULTS[name]
+    if (!src) throw new Error(`No vault "${name}" (known: ${Object.keys(VAULTS).join(', ')})`)
+    // realpath: macOS's temp folder is a symlink, and the app works with real paths.
+    this.vault = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `quire-e2e-${name}-`)))
+    fs.cpSync(path.join(ROOT, src), this.vault, { recursive: true })
+  }
+
+  /** Open the vault with `rel` showing, and wait for the link/tag index. */
+  async open(rel: string) {
+    const q = new URLSearchParams({ folder: this.vault, file: this.abs(rel) })
+    await this.page.goto(`/?${q}`)
+    await expect(this.page.locator('.doc-area:not(.hidden) .markdown-body')).toBeVisible()
+    await this.settle()
+  }
+
+  /** Let async work (rendering, indexing, file writes) finish. */
+  async settle(ms = 400) {
+    await this.page.waitForTimeout(ms)
+  }
+
+  /** Choose a menu item (as the native menu would send it). */
+  async menu(label: string) {
+    const id = MENU[label]
+    if (!id) throw new Error(`No menu item "${label}" in e2e/steps/world.ts`)
+    await this.page.evaluate((id) => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id }), id)
+    await this.settle()
+  }
+
+  /** Call one of the app's dev-only file operations (window.__files). */
+  async files(name: string, ...args: unknown[]) {
+    await this.page.evaluate(([name, args]) => (window as any).__files[name as string](...(args as unknown[])), [name, args] as const)
+    await this.settle()
+  }
+
+  /** The source editor's CodeMirror view, evaluated in the page. */
+  async editor<T>(fn: (view: any, arg: any) => T, arg?: unknown): Promise<T> {
+    return this.page.evaluate(
+      ([src, arg]) => {
+        const view = (document.querySelector('.source-editor') as any)?.__view
+        if (!view) throw new Error('The editor is not open')
+        return new Function('view', 'arg', `return (${src})(view, arg)`)(view, arg)
+      },
+      [fn.toString(), arg] as const,
+    )
+  }
+}
+
+export const test = base.extend<{ world: World }>({
+  world: async ({ page }, use) => {
+    const world = new World(page)
+    await use(world)
+    if (world.vault) fs.rmSync(world.vault, { recursive: true, force: true })
+  },
+})
+
+export const { Given, When, Then } = createBdd(test)
+export { expect }
