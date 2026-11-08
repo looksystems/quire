@@ -39,6 +39,8 @@ export interface Settings {
   linkStyle: 'auto' | 'wikilink' | 'markdown'
   /** A folder opened inside an OKF bundle or git repository: offer the whole thing, open it, or neither. */
   openEnclosing: 'ask' | 'always' | 'never'
+  /** Problems: list OKF bundle folders that have no index.md. */
+  problemsMissingIndex: boolean
 }
 
 export const DEFAULTS: Settings = {
@@ -60,6 +62,7 @@ export const DEFAULTS: Settings = {
   okfActor: '',
   linkStyle: 'auto',
   openEnclosing: 'ask',
+  problemsMissingIndex: false,
 }
 
 export const FONT_STACKS: Record<DocFont, string> = {

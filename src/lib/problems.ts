@@ -56,6 +56,8 @@ export interface ProblemContext {
   bundleRoot: (path: string) => string | null
   broken: BrokenLink[]
   read: (path: string) => Promise<string>
+  /** List folders without an index.md (Settings › Editing). */
+  missingIndex?: boolean
   now?: number
 }
 
@@ -230,6 +232,7 @@ async function indexFiles(ctx: ProblemContext, okf: string[]): Promise<Problem[]
       const path = join(dir, 'index.md')
       const name = dir === bundle ? basename(bundle) : dir.slice(bundle.length + 1)
       if (!has.has(path)) {
+        if (!ctx.missingIndex) continue
         const after = mergeIndex(null, folderIndex(ctx.notes, ctx.info, dir))
         out.push({ kind: 'index-missing', path, message: `“${name}” has no index.md`, fix: { kind: 'index', before: null, after, label: 'Create index.md…' } })
         continue

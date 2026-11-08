@@ -369,3 +369,12 @@ When('I click the problem {string}', async ({ world }, text: string) => {
   await problem(world, text).click()
   await world.settle(600)
 })
+
+Given('the setting {string} is on', async ({ world }, key: string) => {
+  // The same module instance the app uses (Vite serves it once per URL).
+  await world.page.evaluate(async (key) => {
+    const { settings } = await import('/src/lib/settings.svelte.ts')
+    await settings.set(key as never, true as never)
+  }, key)
+  await world.settle(600)
+})

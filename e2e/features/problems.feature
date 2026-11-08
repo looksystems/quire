@@ -10,8 +10,8 @@ Feature: The Problems list
 
   Scenario: Every kind of problem is listed, with a count in the status bar
     When I open the problems list
-    Then the problems list counts 9
-    And the status bar shows 9 problems
+    Then the problems list counts 8
+    And the status bar shows 8 problems
     And the problems list shows "“churn note” → /churn.md: wrong path"
     And the problems list shows "“open question” → /questions.md: not found"
     And the problems list shows "Image chart.png: not found"
@@ -20,7 +20,7 @@ Feature: The Problems list
     And the problems list shows "Source “unused” is never cited"
     And the problems list shows "[^ghost] cites no source or footnote"
     And the problems list shows "index.md in “problems” doesn’t list Links"
-    And the problems list shows "“metrics” has no index.md"
+    And the problems list doesn't show "has no index.md"
     And "Image chart.png" has no fix
     And "Source “unused” is never cited" has no fix
 
@@ -63,8 +63,10 @@ Feature: The Problems list
     And "index.md" contains "okf_version"
     And the problems list doesn't show "index.md in “problems”"
 
-  Scenario: A folder without an index.md gets one
+  Scenario: Folders without an index.md are listed when the setting is on, and get one
+    Given the setting "problemsMissingIndex" is on
     When I open the problems list
+    Then the problems list counts 9
     And I fix "“metrics” has no index.md"
     And I apply the changes
     Then "metrics/index.md" contains "[Churn](churn.md)"

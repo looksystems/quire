@@ -1009,6 +1009,7 @@
         bundleRoot: (p) => notes.bundleRoot(p, r),
         broken: notes.brokenLinks(),
         read: readText,
+        missingIndex: settings.current.problemsMissingIndex,
       })
       if (run === problemRun) problems = found
     } finally {
@@ -1020,6 +1021,7 @@
   $effect(() => {
     void notes.version
     void root
+    void settings.current.problemsMissingIndex
     clearTimeout(problemTimer)
     problemTimer = window.setTimeout(() => void checkProblems(), 250)
   })
