@@ -15,6 +15,7 @@ const ROOT = path.resolve(import.meta.dirname, '../..')
 export const VAULTS: Record<string, string> = {
   basic: 'e2e/fixtures/basic',
   okf: 'samples/okf',
+  problems: 'e2e/fixtures/problems',
 }
 
 /** Menu items by their label, as scenarios name them. */
@@ -27,6 +28,7 @@ export const MENU: Record<string, string> = {
   'Move to Trash': 'trash_note',
   'Find in Files': 'find_in_files',
   'Show Files': 'show_files',
+  'Show Problems': 'show_problems',
   'Graph View': 'toggle_graph',
   'New Concept…': 'new_concept',
   'Mark Verified': 'okf_verify',

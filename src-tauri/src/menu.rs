@@ -124,6 +124,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item(app, "toggle_sidebar", "Toggle Sidebar", Some("CmdOrCtrl+\\"))?)
         .item(&item(app, "show_files", "Show Files", Some("CmdOrCtrl+Shift+E"))?)
         .item(&item(app, "show_outline", "Show Outline", Some("CmdOrCtrl+Shift+L"))?)
+        .item(&item(app, "show_problems", "Show Problems", Some("CmdOrCtrl+Shift+M"))?)
         .separator()
         .item(&item(app, "zoom_reset", "Actual Size", Some("CmdOrCtrl+0"))?)
         .item(&item(app, "zoom_in", "Zoom In", Some("CmdOrCtrl+="))?)

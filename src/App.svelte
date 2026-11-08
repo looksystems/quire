@@ -13,8 +13,10 @@
   import { SearchState } from './lib/search.svelte'
   import { NoteIndexState, linkLabel } from './lib/notes.svelte'
   import { titles } from './lib/titles.svelte'
+  import { bundleFolders as listBundleFolders, folderIndex as makeFolderIndex } from './lib/bundle'
   import { modeFor } from './lib/query'
-  import { indexMarkdown, isIndex, isLog, mergeIndex } from './lib/okf'
+  import { isIndex, isLog, mergeIndex } from './lib/okf'
+  import { findProblems, type Problem } from './lib/problems'
   import { settings, type PageWidth } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
   import QuickOpen from './lib/components/QuickOpen.svelte'
@@ -66,7 +68,7 @@
     replaceInLines,
     userName,
   } from './lib/api'
-  import { encodeDest, mover, planEdits, type LineEdit } from './lib/relink'
+  import { encodeDest, mover, planEdits, retarget, type LineEdit } from './lib/relink'
   import { retargetHeading, type HeadingChanges } from './lib/headings'
   import { renameTagInText, validTag } from './lib/tags'
   import { PaneState, lastScroll, type OpenWhere } from './lib/pane.svelte'
@@ -110,7 +112,7 @@
   let sidebarAutoHidden = !!window.__QUIRE_INIT__?.hideSidebar
   let sidebarVisible = $state(sidebarAutoHidden ? false : pref('sidebarVisible', true))
   let sidebarWidth = $state(pref('sidebarWidth', 260))
-  const MODES: SidebarMode[] = ['files', 'search', 'outline']
+  const MODES: SidebarMode[] = ['files', 'search', 'outline', 'problems']
   const validMode = (m: unknown): SidebarMode => (MODES.includes(m as SidebarMode) ? (m as SidebarMode) : 'files')
   let sidebarMode = $state<SidebarMode>(validMode(pref('sidebarMode', 'files')))
   let zoom = $state(pref('zoom', 1))
@@ -816,22 +818,7 @@
   // ---------- OKF: folder overviews ----------
 
   /** A folder's notes (grouped by type, with descriptions) and subfolders, as index.md Markdown (OKF §8). */
-  function folderIndex(dir: string, allIndexed = false): string {
-    const files = index.markdownFiles
-    const entries = files
-      .filter((f) => dirname(f) === dir && !isIndex(f) && !isLog(f))
-      .map((f) => {
-        const i = notes.info(f)
-        return { href: basename(f), title: i?.title ?? displayName(f), description: i?.description, type: i?.type }
-      })
-    const subdirs = new Set(files.filter((f) => isUnder(f, dir) && dirname(f) !== dir).map((f) => f.slice(dir.length + 1).split('/')[0]))
-    const folders = [...subdirs].map((name) => {
-      const idx = files.find((f) => dirname(f) === join(dir, name) && isIndex(f))
-      // When every folder is getting an index.md (Update index.md Files), link to it.
-      return { href: idx || allIndexed ? `${name}/index.md` : `${name}/`, title: name }
-    })
-    return indexMarkdown(entries, folders)
-  }
+  const folderIndex = (dir: string, allIndexed = false) => makeFolderIndex(index.markdownFiles, (p) => notes.info(p), dir, allIndexed)
 
   /** A folder's index.md, or (without one) a generated overview in Quick Look. */
   function showOverview(dir: string) {
@@ -937,17 +924,7 @@
   }
 
   /** Every folder in a bundle that holds notes (at any depth below it). */
-  function bundleFolders(bundle: string): string[] {
-    const dirs = new Set<string>()
-    for (const f of index.markdownFiles) {
-      if (!isUnder(f, bundle) || f === bundle) continue
-      for (let d = dirname(f); isUnder(d, bundle); d = dirname(d)) {
-        dirs.add(d)
-        if (d === bundle) break
-      }
-    }
-    return [...dirs].sort()
-  }
+  const bundleFolders = (bundle: string) => listBundleFolders(index.markdownFiles, bundle)
 
   /** Regenerate the bundle's index.md files (OKF §8), after showing what would change. */
   async function updateIndexes() {
@@ -963,11 +940,20 @@
       if (after !== before) files.push({ path, label: relative(root, path), before, after })
     }
     if (!files.length) return notify('Every index.md is up to date')
-    changesPreview = {
-      title: `Update ${plural(files.length, 'index.md file')}?`,
-      message: `Each folder in “${basename(bundle)}” gets an index.md listing its concepts by type, with their descriptions, and its subfolders. Front matter, any introduction above the lists, and descriptions you wrote are kept.`,
+    previewIndexChanges(
       files,
-      applyLabel: `Update ${plural(files.length, 'File')}`,
+      `Update ${plural(files.length, 'index.md file')}?`,
+      `Each folder in “${basename(bundle)}” gets an index.md listing its concepts by type, with their descriptions, and its subfolders. Front matter, any introduction above the lists, and descriptions you wrote are kept.`,
+    )
+  }
+
+  /** Show index.md changes, and write them (with ⌘Z) if you go ahead. */
+  function previewIndexChanges(files: FileChange[], title: string, message: string) {
+    changesPreview = {
+      title,
+      message,
+      files,
+      applyLabel: files.length === 1 ? (files[0].before === null ? 'Create' : 'Update') : `Update ${plural(files.length, 'File')}`,
       apply: async () => {
         changesPreview = null
         const done: FileChange[] = []
@@ -995,6 +981,132 @@
         })
         notify(`Updated ${plural(done.length, 'index.md file')}`, true)
       },
+    }
+  }
+
+  // ---------- problems (View › Problems) ----------
+
+  let problems = $state<Problem[]>([])
+  let checkingProblems = $state(false)
+  let problemRun = 0
+  let problemTimer = 0
+
+  async function checkProblems() {
+    const r = root
+    if (!r || !notes.ready) {
+      problems = []
+      return
+    }
+    const run = ++problemRun
+    checkingProblems = true
+    try {
+      const found = await findProblems({
+        root: r,
+        notes: index.markdownFiles,
+        info: (p) => notes.info(p),
+        frontLines: (p) => notes.frontLines(p),
+        isOkf: (p) => notes.isOkf(p, r),
+        bundleRoot: (p) => notes.bundleRoot(p, r),
+        broken: notes.brokenLinks(),
+        read: readText,
+      })
+      if (run === problemRun) problems = found
+    } finally {
+      if (run === problemRun) checkingProblems = false
+    }
+  }
+
+  // Re-check after the note index is rebuilt (files changed, saved, renamed…).
+  $effect(() => {
+    void notes.version
+    void root
+    clearTimeout(problemTimer)
+    problemTimer = window.setTimeout(() => void checkProblems(), 250)
+  })
+
+  async function openProblem(p: Problem, e: MouseEvent) {
+    if (p.kind === 'index-missing') return showOverview(dirname(p.path))
+    if (e.metaKey) return openIn(p.path, 'tab')
+    if (e.altKey) await openIn(p.path, 'right')
+    else if (p.path !== active.file) await view().load(p.path)
+    const m = p.mention
+    if (m) {
+      const markup = m.text.slice(m.start, m.end)
+      if (markup) await view().revealText(markup, m.text, 0, m.line)
+    }
+  }
+
+  /** Change a note on disk (not one with unsaved edits), with ⌘Z. */
+  async function rewriteNote(path: string, label: string, fn: (text: string) => string): Promise<boolean> {
+    if ([...panes.values()].some((p) => p.file === path && p.dirty)) {
+      notify(`Save “${titles.own(path)}” first`)
+      return false
+    }
+    const before = await readText(path)
+    const after = fn(before)
+    if (after === before) return false
+    await writeTextFile(path, after)
+    for (const p of panes.values()) if (p.file === path) await views[p.id]?.rerender()
+    await refreshFiles()
+    pushUndo({
+      label,
+      undo: async () => {
+        if ((await readText(path)) !== after) throw 'the note has changed since.'
+        await writeTextFile(path, before)
+        for (const p of panes.values()) if (p.file === path) await views[p.id]?.rerender()
+      },
+    })
+    notify(`${label}: “${titles.own(path)}”`, true)
+    return true
+  }
+
+  async function fixProblem(p: Problem) {
+    const fix = p.fix
+    if (!fix || !root) return
+    try {
+      switch (fix.kind) {
+        case 'retarget': {
+          const m = fix.mention
+          const markup = m.text.slice(m.start, m.end)
+          const next = retarget(markup, p.path, fix.to, root, (t, f) => index.resolve(t, f, root), notes.bundleRoot(p.path, root))
+          if (!next) return notify('Nothing to change')
+          await rewriteNote(p.path, 'Fix Link', (text) => {
+            const lines = text.split('\n')
+            const i = m.line - 1
+            if (!lines[i]?.includes(markup)) throw 'the link has changed since.'
+            lines[i] = lines[i].replace(markup, next)
+            return lines.join('\n')
+          })
+          return
+        }
+        case 'create': {
+          const made = await createNote(dirname(fix.path), basename(fix.path))
+          await refreshFiles()
+          pushUndo({ label: 'Create Note', undo: async () => void (await trashPath(made)) })
+          await view().load(made)
+          notify(`Created “${basename(made)}”`, true)
+          return
+        }
+        case 'set-type':
+          await rewriteNote(p.path, 'Set Type', (t) => setField(t, 'type', fix.type))
+          return
+        case 'verify':
+          await rewriteNote(p.path, 'Mark Verified', (t) => setField(addVerified(t, okfActor(), nowIso()), 'stale_after', fix.staleAfter))
+          return
+        case 'index': {
+          if ([...panes.values()].some((q) => q.file === p.path && q.dirty)) return notify('Save the index.md you’re editing first')
+          const before = index.files.includes(p.path) ? await readText(p.path) : null
+          const after = before === fix.before ? fix.after : mergeIndex(before, folderIndex(dirname(p.path)))
+          previewIndexChanges(
+            [{ path: p.path, label: relative(root, p.path), before, after }],
+            before === null ? 'Create index.md?' : 'Update index.md?',
+            'Lists the folder’s concepts by type, with their descriptions, and its subfolders. Front matter, any introduction above the lists, and descriptions you wrote are kept.',
+          )
+          return
+        }
+      }
+    } catch (e) {
+      notify(`Couldn’t fix it: ${e}`)
     }
   }
 
@@ -1293,6 +1405,11 @@
         sidebarVisible = true
         sidebarMode = 'outline'
         return
+      case 'show_problems':
+        sidebarVisible = true
+        sidebarMode = 'problems'
+        void checkProblems()
+        return
       case 'zoom_in':
         zoom = Math.min(2.4, +(zoom + 0.1).toFixed(2))
         return
@@ -1371,7 +1488,7 @@
   const LOCAL = new Set([
     'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
     'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
-    'show_files', 'show_outline', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'width_narrow', 'width_medium', 'width_wide', 'width_full', 'width_custom', 'toggle_hidden', 'reload',
+    'show_files', 'show_outline', 'show_problems', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'width_narrow', 'width_medium', 'width_wide', 'width_full', 'width_custom', 'toggle_hidden', 'reload',
     'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'new_concept', 'okf_verify', 'okf_stable', 'okf_draft', 'okf_deprecated', 'okf_log', 'okf_index', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
   ])
 
@@ -1420,6 +1537,7 @@
       c('Edit', 'find_prev', 'Find Previous', '⇧⌘G'),
       c('View', 'toggle_sidebar', 'Toggle Sidebar', '⌘\\'),
       c('View', 'show_files', 'Show Files', '⇧⌘E'),
+      c('View', 'show_problems', 'Show Problems', '⇧⌘M'),
       c('View', 'show_outline', 'Show Outline', '⇧⌘L'),
       c('View', 'split_right', 'Split Right', '⌘D'),
       c('View', 'split_down', 'Split Down', '⌥⌘D'),
@@ -1827,6 +1945,11 @@
       {appearance}
       ontheme={cycleAppearance}
       onsettings={() => void openSettings()}
+      {problems}
+      {checkingProblems}
+      onproblem={(p, e) => void openProblem(p, e)}
+      onfixproblem={(p) => void fixProblem(p)}
+      onfixindexes={() => void updateIndexes()}
     />
     <div class="resizer" role="separator" aria-orientation="vertical" onpointerdown={startResize}></div>
   {/if}

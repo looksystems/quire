@@ -37,6 +37,14 @@ export interface Lifecycle {
   concepts: number
 }
 
+/** A link whose target doesn't exist. */
+export interface BrokenLink {
+  from: string
+  mention: Mention
+  /** A Markdown link whose path is wrong, but whose note was found by its name (Quire follows it; others won't). */
+  found?: string
+}
+
 export interface TagCount {
   tag: string
   count: number
@@ -61,6 +69,7 @@ export class NoteIndexState {
   #noteTags = new Map<string, Set<string>>()
   /** isOkf answers per bundle (cleared on rebuild). */
   #okfCache = new Map<string, boolean>()
+  #broken: BrokenLink[] = []
   #timer = 0
   #run = 0
 
@@ -70,6 +79,7 @@ export class NoteIndexState {
     this.#declared = new Set()
     this.#backlinks = new Map()
     this.#tags = new Map()
+    this.#broken = []
     this.#notes = []
     this.ready = false
     this.version++
@@ -108,10 +118,18 @@ export class NoteIndexState {
     this.#declared = declared
     const backlinks = new Map<string, Backlink[]>()
     const tags = new Map<string, { path: string; mention: Mention }[]>()
+    const broken: BrokenLink[] = []
     for (const note of metas) {
       for (const m of note.links) {
-        const to = resolveTarget(index, root, note.path, m.value, this.bundleRoot(note.path, root))
-        if (!to || to === note.path) continue
+        const bundle = this.bundleRoot(note.path, root)
+        const to = resolveTarget(index, root, note.path, m.value, bundle)
+        if (!to) {
+          if (!isFolder(index, root, note.path, m.value, bundle)) broken.push({ from: note.path, mention: m })
+          continue
+        }
+        if (isMarkdownLink(m) && !exactTarget(index, root, note.path, m.value, bundle) && !isFolder(index, root, note.path, m.value, bundle))
+          broken.push({ from: note.path, mention: m, found: to })
+        if (to === note.path) continue
         const list = backlinks.get(to) ?? []
         list.push({ from: note.path, mention: m })
         backlinks.set(to, list)
@@ -127,10 +145,29 @@ export class NoteIndexState {
     for (const [key, list] of tags) for (const { path } of list) (noteTags.get(path) ?? noteTags.set(path, new Set()).get(path)!).add(key)
     this.#noteTags = noteTags
     this.#backlinks = backlinks
+    this.#broken = broken
     this.#tags = tags
     this.#notes = metas.map((m) => m.path)
     this.ready = true
     this.version++
+  }
+
+  /** Links (in notes, to notes or files) whose target doesn't exist. */
+  brokenLinks(): BrokenLink[] {
+    void this.version
+    return this.#broken
+  }
+
+  /** A note's front-matter lines (from the file's line 2). */
+  frontLines(path: string): string[] | null {
+    void this.version
+    return this.#front.get(path) ?? null
+  }
+
+  /** Every note in the open folder. */
+  allNotes(): string[] {
+    void this.version
+    return this.#notes
   }
 
   /** A note's front matter fields (OKF title, type, status…), if it has any. */
@@ -378,6 +415,32 @@ export class NoteIndexState {
 }
 
 /** Same resolution as clicking the link: relative path first, then Obsidian-style by name. */
+/** A link to a folder (`playbooks/`, as index.md files have): fine if it has files in it. */
+function isFolder(index: FileIndexState, root: string, from: string, value: string, bundle: string | null): boolean {
+  const v = value.trim().replace(/\/+$/, '')
+  if (!v) return false
+  const dirs = v.startsWith('/') ? [join(bundle ?? root, v), join(root, v)] : [join(dirname(from), v)]
+  return dirs.some((d) => index.files.some((f) => isUnder(f, d) && f !== d))
+}
+
+/** A `[text](path)` link (the snippet holds its markup; without it, don't assume). */
+const isMarkdownLink = (m: Mention) => {
+  const markup = m.text.slice(m.start, m.end)
+  return !!markup && !/^!?\[\[/.test(markup)
+}
+
+/** Where a Markdown link's path leads, as written (no looking notes up by name). */
+function exactTarget(index: FileIndexState, root: string, from: string, value: string, bundle: string | null): string | null {
+  const v = value.trim()
+  if (!v) return null
+  const candidates = v.startsWith('/') ? [join(bundle ?? root, v), join(root, v), v] : [join(dirname(from), v)]
+  for (const c of candidates) {
+    if (index.has(c)) return c
+    if (!extname(c) && index.has(c + '.md')) return c + '.md'
+  }
+  return null
+}
+
 function resolveTarget(index: FileIndexState, root: string, from: string, value: string, bundle: string | null = null): string | null {
   const v = value.trim()
   if (!v) return null

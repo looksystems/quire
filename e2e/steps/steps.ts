@@ -321,3 +321,51 @@ Then('the text column fills the pane', async ({ world }) => {
   const pane = (await world.page.locator('.pane').first().boundingBox())!.width
   await expect.poll(async () => Math.round((await world.page.locator('.doc-area:not(.hidden) .markdown-body').boundingBox())!.width)).toBe(Math.round(pane))
 })
+
+// ---------- problems ----------
+
+const problem = (world: { page: import('@playwright/test').Page }, text: string) => world.page.locator('.problem', { hasText: text }).first()
+
+When('I open the problems list', async ({ world }) => {
+  await world.menu('Show Problems')
+  await expect(world.page.locator('.problems')).toBeVisible()
+  await world.settle(600)
+})
+
+Then('the problems list shows {string}', async ({ world }, text: string) => {
+  await expect(problem(world, text)).toBeVisible()
+})
+
+Then('the problems list doesn\'t show {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.problem', { hasText: text })).toHaveCount(0)
+})
+
+Then(/^the problems list counts (\d+)$/, async ({ world }, n: string) => {
+  await expect(world.page.locator('.problems-count')).toHaveText(String(n))
+})
+
+Then(/^the status bar shows (\d+) problems?$/, async ({ world }, n: string) => {
+  await expect(world.page.locator('.sidebar-problems')).toHaveText(String(n))
+})
+
+Then('the problems list says there are none', async ({ world }) => {
+  await expect(world.page.locator('.problems-empty')).toBeVisible()
+})
+
+Then('the fix for {string} is {string}', async ({ world }, text: string, label: string) => {
+  await expect(problem(world, text).locator('.problem-fix')).toHaveText(label)
+})
+
+Then('{string} has no fix', async ({ world }, text: string) => {
+  await expect(problem(world, text).locator('.problem-fix')).toHaveCount(0)
+})
+
+When('I fix {string}', async ({ world }, text: string) => {
+  await problem(world, text).locator('.problem-fix').click()
+  await world.settle(800)
+})
+
+When('I click the problem {string}', async ({ world }, text: string) => {
+  await problem(world, text).click()
+  await world.settle(600)
+})

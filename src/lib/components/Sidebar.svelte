@@ -4,13 +4,15 @@
   import type { SearchState } from '../search.svelte'
   import type { Lifecycle, TagCount } from '../notes.svelte'
   import SearchPanel from './SearchPanel.svelte'
+  import ProblemsPanel from './ProblemsPanel.svelte'
+  import type { Problem } from '../problems'
   import type { FileIndexState, TreeState } from '../workspace.svelte'
   import { basename, displayName, relative } from '../paths'
   import TreeNode from './TreeNode.svelte'
   import ThemeButton from './ThemeButton.svelte'
   import type { Appearance } from '../api'
 
-  export type SidebarMode = 'files' | 'outline' | 'search'
+  export type SidebarMode = 'files' | 'outline' | 'search' | 'problems'
 
   export interface OutlineItem {
     level: number
@@ -48,6 +50,12 @@
     appearance: Appearance
     ontheme: () => void
     onsettings: () => void
+    /** View › Problems. */
+    problems: Problem[]
+    checkingProblems: boolean
+    onproblem: (p: Problem, e: MouseEvent) => void
+    onfixproblem: (p: Problem) => void
+    onfixindexes: () => void
   }
 
   let {
@@ -76,6 +84,11 @@
     appearance,
     ontheme,
     onsettings,
+    problems,
+    checkingProblems,
+    onproblem,
+    onfixproblem,
+    onfixindexes,
   }: Props = $props()
 
   const noteCount = $derived(index.markdownFiles.length)
@@ -178,6 +191,12 @@
     {:else}
       <div class="sidebar-empty"><p>Open a folder to search its notes</p><button class="btn" onclick={onopenfolder}>Open Folder…</button></div>
     {/if}
+  {:else if mode === 'problems'}
+    {#if tree.root}
+      <ProblemsPanel {problems} checking={checkingProblems} root={tree.root} onopen={onproblem} onfix={onfixproblem} {onfixindexes} />
+    {:else}
+      <div class="sidebar-empty"><p>Open a folder to check its notes</p><button class="btn" onclick={onopenfolder}>Open Folder…</button></div>
+    {/if}
   {:else}
     <nav class="outline" bind:this={outlineEl}>
       {#each outline as item (item.id)}
@@ -196,6 +215,12 @@
 
   <footer class="sidebar-status">
     <span class="sidebar-count" title={tree.root ?? ''}>{noteCount.toLocaleString()} {noteCount === 1 ? 'note' : 'notes'}</span>
+    {#if tree.root && problems.length}
+      <button class="sidebar-problems" class:on={mode === 'problems'} title="Problems (⇧⌘M)" onclick={() => onmode(mode === 'problems' ? 'files' : 'problems')}>
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /><path d="M8 6.2v3.6M8 11.6v.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+        {problems.length.toLocaleString()}
+      </button>
+    {/if}
     <span class="grow"></span>
     <button class="icon-btn" title="Settings (⌘,)" aria-label="Settings" onclick={onsettings}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">

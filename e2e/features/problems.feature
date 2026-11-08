@@ -1,0 +1,77 @@
+Feature: The Problems list
+  View › Problems (⇧⌘M) lists what's wrong in the open folder: broken links
+  everywhere, and in OKF bundles concepts without a type, stale concepts, sources
+  never cited, citations without a source, and index.md files that are missing or
+  don't list everything. Each has a fix where one is obvious, undone with ⌘Z.
+
+  Background:
+    Given the "problems" vault
+    And I open "links.md"
+
+  Scenario: Every kind of problem is listed, with a count in the status bar
+    When I open the problems list
+    Then the problems list counts 9
+    And the status bar shows 9 problems
+    And the problems list shows "“churn note” → /churn.md: wrong path"
+    And the problems list shows "“open question” → /questions.md: not found"
+    And the problems list shows "Image chart.png: not found"
+    And the problems list shows "No type"
+    And the problems list shows "Stale since 1 Apr 2020"
+    And the problems list shows "Source “unused” is never cited"
+    And the problems list shows "[^ghost] cites no source or footnote"
+    And the problems list shows "index.md in “problems” doesn’t list Links"
+    And the problems list shows "“metrics” has no index.md"
+    And "Image chart.png" has no fix
+    And "Source “unused” is never cited" has no fix
+
+  Scenario: A link with the wrong path is pointed at the note Quire found
+    When I open the problems list
+    Then the fix for "/churn.md: wrong path" is "Link to “metrics/churn.md”"
+    When I fix "/churn.md: wrong path"
+    Then "links.md" contains "[churn note](/metrics/churn.md)"
+    And the problems list doesn't show "/churn.md"
+    When I undo the last change to my files
+    Then "links.md" contains "[churn note](/churn.md)"
+
+  Scenario: A link to a note that isn't written yet creates it
+    When I open the problems list
+    And I fix "/questions.md: not found"
+    Then "questions.md" exists
+    And I see the note "questions"
+    And the problems list doesn't show "/questions.md"
+
+  Scenario: A concept without a type gets the type its neighbours have
+    When I open the problems list
+    Then the fix for "No type" is "Set Type to “Metric”"
+    When I fix "No type"
+    Then "metrics/churn.md" contains "type: Metric"
+    And the problems list doesn't show "No type"
+
+  Scenario: Re-verifying a stale concept moves stale_after on
+    When I open the problems list
+    And I fix "Stale since 1 Apr 2020"
+    Then "metrics/stale.md" contains "{ by: human:tester, at: "
+    And "metrics/stale.md" does not contain "stale_after: 2020-04-01"
+    And the problems list doesn't show "Stale since"
+
+  Scenario: An index.md that doesn't list everything is updated after a preview
+    When I open the problems list
+    And I fix "index.md in “problems” doesn’t list"
+    Then the preview lists "index.md"
+    When I apply the changes
+    Then "index.md" contains "[Links](links.md)"
+    And "index.md" contains "okf_version"
+    And the problems list doesn't show "index.md in “problems”"
+
+  Scenario: A folder without an index.md gets one
+    When I open the problems list
+    And I fix "“metrics” has no index.md"
+    And I apply the changes
+    Then "metrics/index.md" contains "[Churn](churn.md)"
+    And the problems list doesn't show "“metrics” has no index.md"
+
+  Scenario: Clicking a problem opens the note
+    Given I open "metrics/revenue.md"
+    When I open the problems list
+    And I click the problem "Image chart.png"
+    Then I see the note "Links"

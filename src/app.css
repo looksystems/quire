@@ -1877,3 +1877,22 @@ body.ql-preview .markdown-body {
 .root-offer-close:hover {
   color: var(--fg);
 }
+
+/* The Problems count in the sidebar's status bar (opens View › Problems). */
+.sidebar-problems {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: #b7791f;
+  font: inherit;
+  cursor: pointer;
+}
+.sidebar-problems:hover,
+.sidebar-problems.on {
+  background: var(--hover);
+}
