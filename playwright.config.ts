@@ -24,6 +24,12 @@ export default defineConfig({
     permissions: ['clipboard-read', 'clipboard-write'],
     trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    // WebKit is the engine behind the app's WKWebView: closer to the real thing.
+    // Its clipboard can't be granted, so scenarios tagged @clipboard run in Chromium only.
+    { name: 'webkit', use: { browserName: 'webkit', permissions: [] }, grepInvert: /@clipboard/ },
+  ],
   webServer: {
     command: 'pnpm exec vite --config vite.e2e.config.ts',
     url: 'http://localhost:5175',

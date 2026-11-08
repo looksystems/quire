@@ -15,6 +15,7 @@ Feature: Attested Computations
     And the computation panel shows "Checked by sql_equality.py"
     And the properties don't show "runtime"
 
+  @clipboard
   Scenario: Copying the computation with its parameters filled in
     Then I can't copy the computation yet
     When I set the parameter "month" to "01/03/2026"

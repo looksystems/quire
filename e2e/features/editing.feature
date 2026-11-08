@@ -67,3 +67,16 @@ Feature: Editing notes
     And I type "[[Guide#Us"
     When I pick the suggestion "Usage"
     Then the current line is "[[Guide#Usage]]"
+
+  Scenario: A note changed by another app shows the new text
+    When another app changes "Guide.md" to "# Guide\n\nRewritten elsewhere."
+    Then the page shows "Rewritten elsewhere."
+
+  Scenario: Unsaved edits survive a change by another app
+    When I edit the note
+    And I go to the end of the note
+    And I type " Mine."
+    And another app changes "Guide.md" to "# Guide\n\nRewritten elsewhere."
+    Then the note in the editor contains "Mine."
+    And the page warns "was changed by another app"
+    And the note shows as unsaved

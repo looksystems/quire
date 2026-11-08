@@ -1,3 +1,4 @@
+@clipboard
 Feature: Copying notes as context for an AI chat
   Edit › Copy Note and Linked Notes as Context and Copy Bundle as Context (and Copy
   Folder as Context on a folder) put notes on the clipboard as one document: a line

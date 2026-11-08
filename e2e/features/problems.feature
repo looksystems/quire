@@ -53,6 +53,8 @@ Feature: The Problems list
     Then "metrics/stale.md" contains "{ by: human:tester, at: "
     And "metrics/stale.md" does not contain "stale_after: 2020-04-01"
     And the problems list doesn't show "Stale since"
+    When I undo the last change to my files
+    Then "metrics/stale.md" contains "stale_after: 2020-04-01"
 
   Scenario: An index.md that doesn't list everything is updated after a preview
     When I open the problems list

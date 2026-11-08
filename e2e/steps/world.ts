@@ -45,6 +45,9 @@ export const MENU: Record<string, string> = {
   'Page Width: Medium': 'width_medium',
   'Page Width: Wide': 'width_wide',
   'Page Width: Full': 'width_full',
+  'Split Right': 'split_right',
+  'Split Down': 'split_down',
+  Close: 'close',
 }
 
 export class World {

@@ -579,3 +579,33 @@ Then('Quick Look shows {string}', async ({ world }, title: string) => {
 Then("Quick Look isn't open", async ({ world }) => {
   await expect(world.page.locator('.quicklook')).toHaveCount(0)
 })
+
+// ---------- panes ----------
+
+Then(/^there (?:is|are) (\d+) panes?$/, async ({ world }, n: string) => {
+  await expect(world.page.locator('.pane')).toHaveCount(Number(n))
+})
+
+Then('pane {int} shows {string}', async ({ world }, n: number, title: string) => {
+  await expect(world.page.locator('.pane').nth(n - 1).locator('.crumbs .last')).toHaveText(title)
+})
+
+When('I relaunch Quire', async ({ world }) => {
+  // The session is saved a moment after each change; the restore param reads it back.
+  await world.settle(1200)
+  await world.page.goto('/?restore=1')
+  await expect(world.page.locator('.doc-area:not(.hidden) .markdown-body').first()).toBeVisible()
+  await world.settle()
+})
+
+// ---------- changes from other apps ----------
+
+When('another app changes {string} to {string}', async ({ world }, rel: string, text: string) => {
+  fs.writeFileSync(world.abs(rel), text.replaceAll('\\n', '\n'))
+  await world.page.evaluate((p) => (window as any).__mock.fileChanged(p), world.abs(rel))
+  await world.settle(600)
+})
+
+Then('the page warns {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.error-banner')).toContainText(text)
+})

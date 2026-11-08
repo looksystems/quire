@@ -5,6 +5,7 @@ Behaviour-driven scenarios (Gherkin) for Quire, run with
 
 ```sh
 pnpm test:e2e                      # generate specs from the features and run them all
+pnpm exec playwright test --project=chromium   # one engine only (faster while iterating)
 pnpm exec playwright test -g "tag" # just the scenarios whose name matches
 pnpm exec playwright show-trace test-results/<failed test>/trace.zip   # step through a failure
 ```
@@ -12,7 +13,10 @@ pnpm exec playwright show-trace test-results/<failed test>/trace.zip   # step th
 ## How they run
 
 Each scenario copies a test vault (`e2e/fixtures/basic`, or `samples/okf` as `okf`) into a
-fresh temporary folder and opens the app in Chromium against it. The app is the real
+fresh temporary folder and opens the app against it, in Chromium and in WebKit (the
+engine behind the app's WKWebView, so engine differences show up here rather than in the
+real app). WebKit's clipboard can't be granted to tests, so scenarios tagged `@clipboard`
+run in Chromium only. The app is the real
 interface served by Vite (`vite.e2e.config.ts`, port 5175, started automatically) with the
 browser stand-in for the Tauri backend (`src/dev/tauri-mock.ts`), which reads and writes
 those real files, so scenarios check the files on disk.
