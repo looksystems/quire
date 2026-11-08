@@ -6,6 +6,7 @@ use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use crate::AppState;
+use crate::error::Result;
 
 pub type WindowWatcher = Debouncer<RecommendedWatcher>;
 
@@ -22,7 +23,7 @@ pub fn watch_paths(
     window: WebviewWindow,
     root: Option<String>,
     files: Vec<String>,
-) -> Result<(), String> {
+) -> Result<()> {
     let label = window.label().to_string();
     let state = app.state::<AppState>();
     state.watchers.lock().unwrap().remove(&label);
@@ -61,12 +62,11 @@ pub fn watch_paths(
         if tree_changed {
             let _ = emit_app.emit_to(&emit_label, "fs:tree-changed", ());
         }
-    })
-    .map_err(|e| e.to_string())?;
+    })?;
 
     let w = debouncer.watcher();
     if let Some(r) = &root_path {
-        w.watch(r, RecursiveMode::Recursive).map_err(|e| e.to_string())?;
+        w.watch(r, RecursiveMode::Recursive)?;
     }
     let mut parents: Vec<&Path> = Vec::new();
     for (f, _) in &watched {
@@ -75,7 +75,7 @@ pub fn watch_paths(
         if let Some(parent) = f.parent().filter(|_| !inside_root) {
             if !parents.contains(&parent) {
                 parents.push(parent);
-                w.watch(parent, RecursiveMode::NonRecursive).map_err(|e| e.to_string())?;
+                w.watch(parent, RecursiveMode::NonRecursive)?;
             }
         }
     }

@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 use tauri::AppHandle;
+use crate::error::Result;
 
 /// Markdown's content types (the first is the long-standing one; macOS may also know the second).
 #[cfg(target_os = "macos")]
@@ -82,14 +83,14 @@ pub fn default_app_status(app: AppHandle) -> DefaultAppStatus {
 }
 
 #[tauri::command]
-pub fn make_default_app(app: AppHandle) -> Result<(), String> {
+pub fn make_default_app(app: AppHandle) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
         let me = app.config().identifier.clone();
         // The first type must succeed; the newer one may simply not exist on this macOS.
         let status = ls::set_handler(TYPES[0], &me);
         let _ = ls::set_handler(TYPES[1], &me);
-        if status == 0 { Ok(()) } else { Err(format!("macOS refused (error {status})")) }
+        if status == 0 { Ok(()) } else { Err(format!("macOS refused (error {status})").into()) }
     }
     #[cfg(not(target_os = "macos"))]
     {

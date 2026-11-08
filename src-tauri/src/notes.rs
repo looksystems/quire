@@ -9,6 +9,7 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::search::{snippet, utf16_len};
+use crate::error::Result;
 
 /// A link or tag occurrence: the (trimmed) line it is on, with its range in UTF-16 units.
 #[derive(Serialize, Debug)]
@@ -189,7 +190,7 @@ pub fn scan(path: &str, text: &str) -> NoteMeta {
 }
 
 #[tauri::command]
-pub async fn scan_notes(files: Vec<String>) -> Result<Vec<NoteMeta>, String> {
+pub async fn scan_notes(files: Vec<String>) -> Result<Vec<NoteMeta>> {
     tauri::async_runtime::spawn_blocking(move || {
         files
             .into_iter()
@@ -200,7 +201,7 @@ pub async fn scan_notes(files: Vec<String>) -> Result<Vec<NoteMeta>, String> {
             .collect()
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(Into::into)
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ use std::path::Path;
 
 use ignore::WalkBuilder;
 use serde::Serialize;
+use crate::error::Result;
 
 const MARKDOWN_EXTS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "mdwn"];
 const MAX_INDEX: usize = 50_000;
@@ -71,7 +72,7 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// One level of a directory: sub-directories and markdown files.
 #[tauri::command]
-pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<Entry>, String> {
+pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<Entry>> {
     let mut out: Vec<Entry> = walker(&path, show_hidden)
         .max_depth(Some(1))
         .build()
@@ -103,7 +104,7 @@ pub struct FileIndex {
 /// Every non-ignored file under `root` (markdown, images, attachments).
 /// Used for wikilink resolution, quick open and pruning empty folders.
 #[tauri::command]
-pub async fn list_files(root: String, show_hidden: bool) -> Result<FileIndex, String> {
+pub async fn list_files(root: String, show_hidden: bool) -> Result<FileIndex> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut files = Vec::new();
         let mut truncated = false;
@@ -119,20 +120,19 @@ pub async fn list_files(root: String, show_hidden: bool) -> Result<FileIndex, St
         FileIndex { files, truncated }
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(Into::into)
 }
 
 #[tauri::command]
-pub async fn read_text(path: String) -> Result<String, String> {
+pub async fn read_text(path: String) -> Result<String> {
     let bytes = tokio_read(&path).await?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-async fn tokio_read(path: &str) -> Result<Vec<u8>, String> {
+async fn tokio_read(path: &str) -> Result<Vec<u8>> {
     let path = path.to_string();
-    tauri::async_runtime::spawn_blocking(move || std::fs::read(&path).map_err(|e| format!("{path}: {e}")))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || std::fs::read(&path).map_err(|e| format!("{path}: {e}").into()))
+        .await?
 }
 
 #[derive(Serialize, Debug, PartialEq)]

@@ -5,21 +5,22 @@
 //! sidebar or toolbars), paginated by WebKit.
 
 use tauri::WebviewWindow;
+use crate::error::Result;
 
 /// Show the system print dialog for this window.
 #[tauri::command]
-pub fn print_window(window: WebviewWindow) -> Result<(), String> {
-    window.print().map_err(|e| e.to_string())
+pub fn print_window(window: WebviewWindow) -> Result<()> {
+    window.print().map_err(Into::into)
 }
 
 /// Write the printable view straight to a paginated PDF (a print "save" job, no dialog).
 #[tauri::command]
-pub fn export_pdf(window: WebviewWindow, path: String) -> Result<(), String> {
+pub fn export_pdf(window: WebviewWindow, path: String) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
         window
             .with_webview(move |wv| unsafe { export_pdf_mac(wv, &path) })
-            .map_err(|e| e.to_string())
+            .map_err(Into::into)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -76,6 +77,6 @@ unsafe fn export_pdf_mac(wv: tauri::webview::PlatformWebview, path: &str) {
 
 /// Write a text file chosen by the user in a save dialog (HTML export).
 #[tauri::command]
-pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    std::fs::write(&path, contents).map_err(|e| format!("{path}: {e}"))
+pub fn write_text_file(path: String, contents: String) -> Result<()> {
+    std::fs::write(&path, contents).map_err(|e| format!("{path}: {e}").into())
 }

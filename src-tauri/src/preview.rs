@@ -19,6 +19,7 @@ use tauri::menu::{CheckMenuItem, MenuItemKind};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use ureq::ResponseExt;
 use url::Url;
+use crate::error::Result;
 
 pub const MENU_ID: &str = "link_previews_auto";
 const MAX_BYTES: u64 = 1_500_000;
@@ -117,7 +118,7 @@ fn public_ip(ip: IpAddr) -> bool {
     }
 }
 
-fn fetch(url: &Url) -> Result<(String, Url), String> {
+fn fetch(url: &Url) -> Result<(String, Url)> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(8)))
         .max_redirects(5)
@@ -128,18 +129,17 @@ fn fetch(url: &Url) -> Result<(String, Url), String> {
         .get(url.as_str())
         .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1")
         .header("Accept-Language", "en")
-        .call()
-        .map_err(|e| e.to_string())?;
+        .call()?;
     let final_url = Url::parse(&resp.get_uri().to_string()).unwrap_or_else(|_| url.clone());
     if !host_allowed(&final_url) {
         return Err("redirected to a local address".into());
     }
     let ctype = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     if !ctype.is_empty() && !ctype.contains("html") {
-        return Err(format!("not a web page ({ctype})"));
+        return Err(format!("not a web page ({ctype})").into());
     }
     let mut buf = Vec::new();
-    resp.body_mut().as_reader().take(MAX_BYTES).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    resp.body_mut().as_reader().take(MAX_BYTES).read_to_end(&mut buf)?;
     Ok((String::from_utf8_lossy(&buf).into_owned(), final_url))
 }
 
@@ -307,8 +307,8 @@ fn parse(html: &str, base: &Url) -> LinkPreview {
 }
 
 #[tauri::command]
-pub async fn fetch_link_preview(app: AppHandle, url: String) -> Result<Option<LinkPreview>, String> {
-    let parsed = Url::parse(&url).map_err(|e| e.to_string())?;
+pub async fn fetch_link_preview(app: AppHandle, url: String) -> Result<Option<LinkPreview>> {
+    let parsed = Url::parse(&url)?;
     if !matches!(parsed.scheme(), "http" | "https") || !host_allowed(&parsed) {
         return Ok(None);
     }
@@ -316,8 +316,7 @@ pub async fn fetch_link_preview(app: AppHandle, url: String) -> Result<Option<Li
         return Ok(hit.clone());
     }
     let result = tauri::async_runtime::spawn_blocking(move || fetch(&parsed).map(|(html, base)| parse(&html, &base)))
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
     let preview = match result {
         Ok(p) if p.title.is_some() || p.description.is_some() => Some(p),
         Ok(_) => None,
@@ -363,16 +362,16 @@ fn num(v: Option<&serde_json::Value>) -> Option<f64> {
     .filter(|n: &f64| *n > 0.0 && n.is_finite())
 }
 
-fn fetch_oembed_blocking(endpoint: &str) -> Result<OEmbed, String> {
+fn fetch_oembed_blocking(endpoint: &str) -> Result<OEmbed> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(6)))
         .max_redirects(3)
         .build()
         .into();
-    let mut resp = agent.get(endpoint).header("Accept", "application/json").call().map_err(|e| e.to_string())?;
+    let mut resp = agent.get(endpoint).header("Accept", "application/json").call()?;
     let mut buf = Vec::new();
-    resp.body_mut().as_reader().take(256_000).read_to_end(&mut buf).map_err(|e| e.to_string())?;
-    let v: serde_json::Value = serde_json::from_slice(&buf).map_err(|e| e.to_string())?;
+    resp.body_mut().as_reader().take(256_000).read_to_end(&mut buf)?;
+    let v: serde_json::Value = serde_json::from_slice(&buf)?;
     let thumb = (num(v.get("thumbnail_width")), num(v.get("thumbnail_height")));
     // Prefer the player size; fall back to the thumbnail's shape.
     let (width, height) = match (num(v.get("width")), num(v.get("height"))) {
@@ -388,14 +387,13 @@ fn fetch_oembed_blocking(endpoint: &str) -> Result<OEmbed, String> {
 }
 
 #[tauri::command]
-pub async fn fetch_oembed(app: AppHandle, url: String) -> Result<Option<OEmbed>, String> {
+pub async fn fetch_oembed(app: AppHandle, url: String) -> Result<Option<OEmbed>> {
     let Some(endpoint) = Url::parse(&url).ok().as_ref().and_then(oembed_endpoint) else { return Ok(None) };
     if let Some(hit) = app.state::<OEmbedCache>().0.lock().unwrap().get(&url) {
         return Ok(hit.clone());
     }
     let result = tauri::async_runtime::spawn_blocking(move || fetch_oembed_blocking(&endpoint).ok())
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
     app.state::<OEmbedCache>().0.lock().unwrap().insert(url, result.clone());
     Ok(result)
 }

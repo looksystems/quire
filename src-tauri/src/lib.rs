@@ -1,6 +1,7 @@
 mod appearance;
 mod default_app;
 mod embed_host;
+mod error;
 mod fileops;
 mod fs;
 mod menu;
@@ -22,6 +23,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use crate::error::Result;
 
 /// Native macOS tab group shared by every document window.
 const TAB_GROUP: &str = "quire-documents";
@@ -233,12 +235,12 @@ async fn open_window(
     anchor: Option<String>,
     tab: bool,
     discover: Option<bool>,
-) -> Result<(), String> {
+) -> Result<()> {
     let tab_of = tab.then(|| window.label().to_string());
     let discover = discover.unwrap_or(false);
     create_window_with(&app, WindowOpts { folder, file, anchor, tab_of, discover, ..Default::default() })
         .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -282,9 +284,9 @@ fn file_modified(path: String) -> Option<u64> {
 
 /// Preview a local file with the system Quick Look panel.
 #[tauri::command]
-fn quick_look_file(path: String) -> Result<(), String> {
+fn quick_look_file(path: String) -> Result<()> {
     if !Path::new(&path).exists() {
-        return Err(format!("“{path}” doesn’t exist"));
+        return Err(format!("“{path}” doesn’t exist").into());
     }
     std::process::Command::new("/usr/bin/qlmanage")
         .arg("-p")
@@ -293,7 +295,7 @@ fn quick_look_file(path: String) -> Result<(), String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(Into::into)
 }
 
 /// Run a menu command from the frontend (command palette).
@@ -306,12 +308,12 @@ fn menu_action(app: AppHandle, id: String) {
 /// the opener plugin's `open_path` so arbitrary paths (including dot-folders) work
 /// without a blanket filesystem scope.
 #[tauri::command]
-fn open_local(app: AppHandle, path: String) -> Result<(), String> {
+fn open_local(app: AppHandle, path: String) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;
     if !Path::new(&path).exists() {
-        return Err(format!("“{path}” doesn’t exist"));
+        return Err(format!("“{path}” doesn’t exist").into());
     }
-    app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+    app.opener().open_path(path, None::<&str>).map_err(Into::into)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

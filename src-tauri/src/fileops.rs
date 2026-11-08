@@ -1,6 +1,7 @@
 //! Creating, renaming and trashing notes and folders from the sidebar.
 
 use std::path::{Path, PathBuf};
+use crate::error::Result;
 
 /// `base.ext`, or `base 2.ext`, `base 3.ext`… — the first name not taken in `dir`.
 fn unique(dir: &Path, base: &str, ext: &str) -> PathBuf {
@@ -11,7 +12,7 @@ fn unique(dir: &Path, base: &str, ext: &str) -> PathBuf {
     (1..).map(|n| dir.join(name(n))).find(|p| !p.exists()).unwrap()
 }
 
-fn check_name(name: &str) -> Result<&str, String> {
+fn check_name(name: &str) -> Result<&str> {
     let name = name.trim();
     if name.is_empty() {
         return Err("The name can’t be empty.".into());
@@ -27,34 +28,34 @@ fn check_name(name: &str) -> Result<&str, String> {
 
 /// A new empty note in `dir` ("Untitled.md", "Untitled 2.md", …), returning its path.
 #[tauri::command]
-pub fn create_note(dir: String, name: Option<String>) -> Result<String, String> {
+pub fn create_note(dir: String, name: Option<String>) -> Result<String> {
     let dir = Path::new(&dir);
     let path = match name {
         Some(n) => {
             let n = check_name(&n)?;
             let p = dir.join(if crate::fs::is_markdown(Path::new(n)) { n.to_string() } else { format!("{n}.md") });
             if p.exists() {
-                return Err(format!("“{}” already exists.", p.file_name().unwrap().to_string_lossy()));
+                return Err(format!("“{}” already exists.", p.file_name().unwrap().to_string_lossy()).into());
             }
             p
         }
         None => unique(dir, "Untitled", "md"),
     };
-    std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
-pub fn create_folder(dir: String) -> Result<String, String> {
+pub fn create_folder(dir: String) -> Result<String> {
     let path = unique(Path::new(&dir), "New Folder", "");
-    std::fs::create_dir(&path).map_err(|e| e.to_string())?;
+    std::fs::create_dir(&path)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
 /// Rename a file or folder in place, returning the new path (`dry_run`: only work it out).
 /// A file keeps its extension unless the new name already ends with it ("v1.2" → "v1.2.md").
 #[tauri::command]
-pub fn rename_path(path: String, name: String, dry_run: Option<bool>) -> Result<String, String> {
+pub fn rename_path(path: String, name: String, dry_run: Option<bool>) -> Result<String> {
     let from = Path::new(&path);
     let name = check_name(&name)?;
     let parent = from.parent().ok_or("Can’t rename this item.")?;
@@ -77,23 +78,23 @@ pub fn rename_path(path: String, name: String, dry_run: Option<bool>) -> Result<
         && std::fs::canonicalize(&to).ok() == std::fs::canonicalize(from).ok()
         && to.to_string_lossy().to_lowercase() == from.to_string_lossy().to_lowercase();
     if to.exists() && !same_file {
-        return Err(format!("“{file}” already exists."));
+        return Err(format!("“{file}” already exists.").into());
     }
     if dry_run == Some(true) {
         return Ok(to.to_string_lossy().into_owned());
     }
-    std::fs::rename(from, &to).map_err(|e| e.to_string())?;
+    std::fs::rename(from, &to)?;
     Ok(to.to_string_lossy().into_owned())
 }
 
 /// Move a file or folder into another folder, keeping its name. Returns the new path.
 #[tauri::command]
-pub fn move_path(path: String, dir: String) -> Result<String, String> {
+pub fn move_path(path: String, dir: String) -> Result<String> {
     let from = Path::new(&path);
     let dir = Path::new(&dir);
     let name = from.file_name().ok_or("Can’t move this item.")?;
     if !dir.is_dir() {
-        return Err(format!("“{}” isn’t a folder.", dir.display()));
+        return Err(format!("“{}” isn’t a folder.", dir.display()).into());
     }
     if dir.starts_with(from) {
         return Err("A folder can’t be moved into itself.".into());
@@ -103,7 +104,7 @@ pub fn move_path(path: String, dir: String) -> Result<String, String> {
         return Ok(path);
     }
     if to.exists() {
-        return Err(format!("“{}” already exists in “{}”.", name.to_string_lossy(), dir.file_name().unwrap_or_default().to_string_lossy()));
+        return Err(format!("“{}” already exists in “{}”.", name.to_string_lossy(), dir.file_name().unwrap_or_default().to_string_lossy()).into());
     }
     std::fs::rename(from, &to).map_err(|e| {
         if e.raw_os_error() == Some(18) { "Can’t move between disks — use Finder for that.".to_string() } else { e.to_string() }
@@ -166,31 +167,31 @@ fn file_parts(name: &str) -> (String, String) {
 
 /// Save pasted data (base64) as a new file in `dir`, returning its path.
 #[tauri::command]
-pub fn save_attachment(dir: String, name: String, data: String) -> Result<String, String> {
+pub fn save_attachment(dir: String, name: String, data: String) -> Result<String> {
     use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| e.to_string())?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes())?;
     let (stem, ext) = file_parts(&name);
     let path = unique(Path::new(&dir), &stem, &ext);
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
 /// Copy a dropped file into `dir` (keeping its name, made unique), returning the copy's path.
 #[tauri::command]
-pub fn import_attachment(src: String, dir: String) -> Result<String, String> {
+pub fn import_attachment(src: String, dir: String) -> Result<String> {
     let from = Path::new(&src);
     if !from.is_file() {
-        return Err(format!("“{src}” isn’t a file."));
+        return Err(format!("“{src}” isn’t a file.").into());
     }
     let (stem, ext) = file_parts(&from.file_name().unwrap_or_default().to_string_lossy());
     let path = unique(Path::new(&dir), &stem, &ext);
-    std::fs::copy(from, &path).map_err(|e| e.to_string())?;
+    std::fs::copy(from, &path)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
 /// Move to the Trash (recoverable from Finder). Returns where it went in the Trash, if known.
 #[tauri::command]
-pub fn trash_path(path: String) -> Result<Option<String>, String> {
+pub fn trash_path(path: String) -> Result<Option<String>> {
     #[cfg(target_os = "macos")]
     {
         use objc2::rc::Retained;
@@ -204,25 +205,25 @@ pub fn trash_path(path: String) -> Result<Option<String>, String> {
     #[cfg(not(target_os = "macos"))]
     {
         let p = Path::new(&path);
-        if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }.map_err(|e| e.to_string())?;
+        if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }?;
         Ok(None)
     }
 }
 
 /// Undo a trash: move `from` (in the Trash) back to `to`, if nothing has taken its place.
 #[tauri::command]
-pub fn put_back(from: String, to: String) -> Result<(), String> {
+pub fn put_back(from: String, to: String) -> Result<()> {
     let (src, dest) = (Path::new(&from), Path::new(&to));
     if !src.exists() {
         return Err("It’s no longer in the Trash.".into());
     }
     if dest.exists() {
-        return Err(format!("“{}” already exists.", dest.file_name().unwrap_or_default().to_string_lossy()));
+        return Err(format!("“{}” already exists.", dest.file_name().unwrap_or_default().to_string_lossy()).into());
     }
     if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(parent)?;
     }
-    std::fs::rename(src, dest).map_err(|e| e.to_string())
+    std::fs::rename(src, dest).map_err(Into::into)
 }
 
 /// Replace a link's markup on one line of a note.
@@ -237,7 +238,7 @@ pub struct LineEdit {
 
 /// Apply link edits (renaming a note). Returns the notes that changed.
 #[tauri::command]
-pub fn replace_in_lines(edits: Vec<LineEdit>) -> Result<Vec<String>, String> {
+pub fn replace_in_lines(edits: Vec<LineEdit>) -> Result<Vec<String>> {
     let mut by_file: std::collections::BTreeMap<String, Vec<LineEdit>> = Default::default();
     for e in edits {
         by_file.entry(e.path.clone()).or_default().push(e);

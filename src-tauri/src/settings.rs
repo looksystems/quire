@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use crate::error::Result;
 
 fn path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("settings.json"))
@@ -33,7 +34,7 @@ pub fn get_settings(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
-pub fn set_setting(app: AppHandle, key: String, value: Value) -> Result<(), String> {
+pub fn set_setting(app: AppHandle, key: String, value: Value) -> Result<()> {
     let mut map = load(&app);
     if value.is_null() {
         map.remove(&key);
@@ -42,9 +43,9 @@ pub fn set_setting(app: AppHandle, key: String, value: Value) -> Result<(), Stri
     }
     let p = path(&app).ok_or("no config dir")?;
     if let Some(dir) = p.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(&p, serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::write(&p, serde_json::to_string_pretty(&map)?)?;
     let _ = app.emit("settings-changed", Value::Object(map));
     Ok(())
 }

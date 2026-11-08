@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use regex::RegexBuilder;
 use serde::{Deserialize, Serialize};
+use crate::error::Result;
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
@@ -72,7 +73,7 @@ pub(crate) fn snippet(line: &str, first: usize) -> (String, usize, usize) {
 }
 
 #[tauri::command]
-pub async fn search_files(files: Vec<String>, query: String, opts: SearchOpts) -> Result<Option<SearchResult>, String> {
+pub async fn search_files(files: Vec<String>, query: String, opts: SearchOpts) -> Result<Option<SearchResult>> {
     let this_search = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     if query.trim().is_empty() {
         return Ok(Some(SearchResult { files: vec![], total: 0, truncated: false, searched: 0 }));
@@ -131,7 +132,7 @@ pub async fn search_files(files: Vec<String>, query: String, opts: SearchOpts) -
         Some(SearchResult { files: out, total: total as u32, truncated, searched })
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(Into::into)
 }
 
 #[cfg(test)]
