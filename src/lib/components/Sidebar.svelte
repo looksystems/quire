@@ -113,13 +113,13 @@
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.75 3.5c0-.69.56-1.25 1.25-1.25h3.2l1.5 1.5H13c.69 0 1.25.56 1.25 1.25v6.75c0 .69-.56 1.25-1.25 1.25H3c-.69 0-1.25-.56-1.25-1.25z" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
         Files
       </button>
-      <button role="tab" aria-selected={mode === 'outline'} class:on={mode === 'outline'} onclick={() => onmode('outline')} title="Outline (⇧⌘L)">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M5 8h8.5M7.5 12h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg>
-        Outline
-      </button>
       <button role="tab" aria-selected={mode === 'search'} class:on={mode === 'search'} onclick={() => onmode('search')} title="Find in Files (⇧⌘F)">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg>
         Search
+      </button>
+      <button role="tab" aria-selected={mode === 'outline'} class:on={mode === 'outline'} onclick={() => onmode('outline')} title="Outline (⇧⌘L)">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M5 8h8.5M7.5 12h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg>
+        Outline
       </button>
     </div>
   </div>

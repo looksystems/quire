@@ -109,7 +109,7 @@
   let sidebarAutoHidden = !!window.__QUIRE_INIT__?.hideSidebar
   let sidebarVisible = $state(sidebarAutoHidden ? false : pref('sidebarVisible', true))
   let sidebarWidth = $state(pref('sidebarWidth', 260))
-  const MODES: SidebarMode[] = ['files', 'outline', 'search']
+  const MODES: SidebarMode[] = ['files', 'search', 'outline']
   const validMode = (m: unknown): SidebarMode => (MODES.includes(m as SidebarMode) ? (m as SidebarMode) : 'files')
   let sidebarMode = $state<SidebarMode>(validMode(pref('sidebarMode', 'files')))
   let zoom = $state(pref('zoom', 1))
