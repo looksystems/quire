@@ -298,8 +298,10 @@
     return { topLeft: top && r!.x < 0.001, topRight: top && right, bottomRight: right && !!r && r.y + r.h > 0.999 }
   }
 
-  /** The theme button lives in the bottom-right pane's status bar; if that isn't showing, in the top-right header. */
+  /** The theme button lives in the sidebar's status bar; without the sidebar, in the bottom-right pane's (or the top-right header). */
+  const themeInSidebar = $derived(sidebarVisible && !isEmpty)
   const themeInStatus = $derived.by(() => {
+    if (themeInSidebar) return null
     const owner = order.find((id) => cornerOf(id).bottomRight)
     const p = owner ? panes.get(owner) : undefined
     return owner && settings.current.statusBar && p?.file && !p.graph ? owner : null
@@ -1718,6 +1720,9 @@
       ontagmenu={(tag) => void tagMenu(tag)}
       onrenametag={(from, to) => void renameTag(from, to)}
       ondragfile={startFileDrag}
+      {appearance}
+      ontheme={cycleAppearance}
+      onsettings={() => void openSettings()}
     />
     <div class="resizer" role="separator" aria-orientation="vertical" onpointerdown={startResize}></div>
   {/if}
@@ -1747,7 +1752,7 @@
             active={id === activeId}
             multiple={order.length > 1}
             leading={corner.topLeft ? sidebarToggle : undefined}
-            trailing={corner.topRight && !themeInStatus ? themeButton : undefined}
+            trailing={corner.topRight && !themeInStatus && !themeInSidebar ? themeButton : undefined}
             status={themeInStatus === id ? themeButton : undefined}
             backlinks={notes.backlinksFor(panes.get(id)?.file ?? null)}
             {notes}

@@ -116,6 +116,34 @@ kbd {
   -webkit-user-select: none;
 }
 
+/* Sidebar status bar: lines up with the panes' status bar. */
+.sidebar-status {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  flex: none;
+  margin-top: auto;
+  padding: 0 6px 0 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sidebar-status .grow {
+  flex: 1;
+}
+.sidebar-status .icon-btn {
+  width: 22px;
+  height: 20px;
+  color: var(--fg-faint);
+}
+.sidebar-status .icon-btn:hover {
+  color: var(--fg);
+}
+
 .resizer {
   width: 5px;
   margin-left: -3px;
