@@ -3,7 +3,7 @@
   import { SvelteMap } from 'svelte/reactivity'
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
-  import { Menu } from '@tauri-apps/api/menu'
+  import { popupMenu, separator, type MenuItem } from './lib/menus'
   import { message, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
   import { exportHtml, preparePrint, richTextBlobs } from './lib/export'
   import { revealItemInDir } from '@tauri-apps/plugin-opener'
@@ -1254,13 +1254,10 @@
   // ---------- tags ----------
 
   async function tagMenu(tag: string) {
-    const menu = await Menu.new({
-      items: [
+    await popupMenu([
         { id: 'show', text: `Show Notes Tagged #${tag}`, action: () => search.searchTag(tag) },
         { id: 'rename', text: 'Rename Tag…', action: () => (search.renamingTag = tag) },
-      ],
-    })
-    await menu.popup()
+      ])
   }
 
   /** Rename `#from` (and tags nested under it) to `#to` in every note, asking first if several change. */
@@ -1376,21 +1373,18 @@
 
   async function rootContext() {
     if (!root) return
-    const menu = await Menu.new({
-      items: [
+    await popupMenu([
         { id: 'new', text: 'New Note', action: () => newNote(opened) },
         { id: 'folder', text: 'New Folder', action: () => newFolder(opened) },
-        { item: 'Separator' as const },
+        separator,
         { id: 'overview', text: 'Show Overview', action: () => showOverview(opened!) },
-        { item: 'Separator' as const },
+        separator,
         { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(opened!) },
-      ],
-    })
-    await menu.popup()
+      ])
   }
 
   async function sidebarContext(entry: Entry) {
-    const sep = { item: 'Separator' as const }
+    const sep = separator
     const edit = [
       sep,
       ...(entry.is_dir
@@ -1419,19 +1413,16 @@
           { id: 'win', text: 'Open in New Window', action: () => openWindow({ folder: opened, file: entry.path, tab: false }) },
           { id: 'ext', text: 'Open in Default App', action: () => openLocal(entry.path) },
         ]
-    const menu = await Menu.new({
-      items: [
+    await popupMenu([
         ...items,
-        { item: 'Separator' as const },
+        separator,
         { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(entry.path) },
         { id: 'copy', text: 'Copy Path', action: () => navigator.clipboard.writeText(entry.path) },
         entry.is_dir
           ? { id: 'context', text: 'Copy Folder as Context', action: () => void copyContext({ folder: entry.path }).catch((e) => notify(`Copy failed: ${e}`)) }
           : { id: 'context', text: 'Copy Note and Linked Notes as Context', action: () => void copyContext({ note: entry.path }).catch((e) => notify(`Copy failed: ${e}`)) },
         ...edit,
-      ],
-    })
-    await menu.popup()
+      ])
   }
 
   // ---------- menu commands ----------

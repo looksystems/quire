@@ -8,6 +8,8 @@ import { createBdd, test as base } from 'playwright-bdd'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import type { MockHooks } from '../../src/dev/tauri-mock'
+import type { Settings } from '../../src/lib/settings.svelte'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 
@@ -107,6 +109,40 @@ export class World {
     const id = MENU[label]
     if (!id) throw new Error(`No menu item "${label}" in e2e/steps/world.ts`)
     await this.page.evaluate((id) => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id }), id)
+    await this.settle()
+  }
+
+  /** Read or change the browser stand-in's hooks (window.__mock, see src/dev/tauri-mock.ts). */
+  async mock<T, A = undefined>(fn: (m: MockHooks, arg: A) => T, arg?: A): Promise<T> {
+    const hooks = await this.page.evaluateHandle(() => window.__mock!)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (await hooks.evaluate(fn as any, arg)) as T
+  }
+
+  /** Change a setting, as Settings would. */
+  async setting<K extends keyof Settings>(key: K, value: Settings[K]) {
+    await this.page.evaluate(
+      async ([key, value]) => {
+        // The same module instance the app uses (Vite serves it once per URL).
+        const url = '/src/lib/settings.svelte.ts'
+        const { settings } = await import(/* @vite-ignore */ url)
+        await settings.set(key, value)
+      },
+      [key, value] as const,
+    )
+    await this.settle(600)
+  }
+
+  /** Choose an item from the native pop-up menu the app last showed (by its text). */
+  async chooseFromMenu(text: string) {
+    await expect.poll(() => this.mock((m) => !!m.lastMenu)).toBe(true)
+    const ok = await this.mock((m, text) => {
+      const item = m.lastMenu!.find((i) => 'text' in i && i.text === text)
+      if (!item || !('text' in item) || item.enabled === false || !item.action) return false
+      item.action()
+      return true
+    }, text)
+    expect(ok, `"${text}" in the menu`).toBe(true)
     await this.settle()
   }
 

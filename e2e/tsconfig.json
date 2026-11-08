@@ -1,0 +1,15 @@
+{
+  // The end-to-end scenarios' steps (Node, with page code typed against the app's DOM).
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client", "svelte"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["steps/**/*.ts", "../src/types.d.ts"]
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { titles } from '../titles.svelte'
   import { tick, type Snippet } from 'svelte'
-  import { Menu } from '@tauri-apps/api/menu'
+  import { popupMenu, separator, type MenuItem } from '../menus'
   import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
   import { message } from '@tauri-apps/plugin-dialog'
   import Viewer, { type LinkAction } from './Viewer.svelte'
@@ -675,8 +675,8 @@
     const path = pane.file
     if (!path) return
     onfocus()
-    const sep = { item: 'Separator' as const }
-    const items = [
+    const sep = separator
+    const items: MenuItem[] = [
       { id: 'markdown', text: 'Copy as Markdown', action: () => oncopy?.('markdown') },
       { id: 'rich', text: 'Copy as Rich Text', enabled: !pane.source, action: () => oncopy?.('rich') },
       { id: 'path', text: 'Copy Path', action: () => navigator.clipboard.writeText(path) },
@@ -684,10 +684,7 @@
       { id: 'context', text: 'Copy Note and Linked Notes as Context', action: () => oncopy?.('context') },
       { id: 'related', text: 'Copy Note and Related Notes as Context', action: () => oncopy?.('related') },
     ]
-    // Menu.new() replaces each `action` with an IPC channel in place, so keep a copy for dev tooling.
-    if (import.meta.env.DEV) (window as unknown as { __lastCopyMenu: typeof items }).__lastCopyMenu = items.map((i) => ({ ...i }))
-    const menu = await Menu.new({ items })
-    await menu.popup()
+    await popupMenu(items)
   }
 
   /** Native context menu for a right-clicked link. */
@@ -695,10 +692,9 @@
     const t = resolveLink(a)
     if (!t) return
     const copy = (text: string) => navigator.clipboard.writeText(text)
-    type Item = { id: string; text: string; enabled?: boolean; action?: () => unknown } | { item: 'Separator' }
-    const sep: Item = { item: 'Separator' }
-    let items: Item[]
-    const look: Item = { id: 'quicklook', text: 'Quick Look', action: () => quickLook(t) }
+    const sep = separator
+    let items: MenuItem[]
+    const look: MenuItem = { id: 'quicklook', text: 'Quick Look', action: () => quickLook(t) }
     if (t.kind === 'external') {
       items = [
         look,
@@ -739,10 +735,7 @@
         { id: 'copy', text: `Copy Path of “${label}”`, action: () => copy(t.path) },
       ]
     }
-    // Menu.new() replaces each `action` with an IPC channel in place, so keep a copy for dev tooling.
-    if (import.meta.env.DEV) (window as unknown as { __lastLinkMenu: Item[] }).__lastLinkMenu = items.map((i) => ({ ...i }))
-    const menu = await Menu.new({ items })
-    await menu.popup()
+    await popupMenu(items)
   }
 
   async function renderEmbed(path: string): Promise<string> {

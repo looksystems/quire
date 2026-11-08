@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:quicklook": "vite build --config vite.quicklook.config.ts && bash src-tauri/quicklook/build.sh",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
+    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p e2e",
     "test:e2e": "bddgen && playwright test",
     "test": "vitest run",
     "test:watch": "vitest",

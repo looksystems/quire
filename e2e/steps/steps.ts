@@ -1,6 +1,7 @@
 /** Step definitions: the sentences the .feature files are written in. */
 import fs from 'node:fs'
 import { Given, When, Then, expect } from './world'
+import type { LinkPreviewMode, Settings } from '../../src/lib/settings.svelte'
 
 /** A search-panel chip by its label ("Metric", "#finance"); its count follows the label. */
 const chip = (world: { page: import('@playwright/test').Page }, label: string) =>
@@ -96,19 +97,19 @@ Then('{string} does not exist', async ({ world }, rel: string) => {
 
 Given('I will answer {string}', async ({ world }, answer: string) => {
   if (world.page.url() === 'about:blank') world.answers.push(answer)
-  else await world.page.evaluate((a) => ((window as any).__messageQueue ??= []).push(a), answer)
+  else await world.mock((m, a) => m.answers.push(a), answer)
 })
 
 Then('I was asked {string}', async ({ world }, title: string) => {
-  await expect.poll(() => world.page.evaluate(() => (window as any).__lastMessage?.title ?? '')).toContain(title)
+  await expect.poll(() => world.mock((m) => m.asked.at(-1)?.title ?? '')).toContain(title)
 })
 
 Then('the question said {string}', async ({ world }, text: string) => {
-  await expect.poll(() => world.page.evaluate(() => (window as any).__lastMessage?.message ?? '')).toContain(text)
+  await expect.poll(() => world.mock((m) => m.asked.at(-1)?.message ?? '')).toContain(text)
 })
 
 Then('I was not asked anything', async ({ world }) => {
-  expect(await world.page.evaluate(() => (window as any).__messages?.length ?? 0)).toBe(0)
+  expect(await world.mock((m) => m.asked.length)).toBe(0)
 })
 
 // ---------- the editor ----------
@@ -372,12 +373,7 @@ When('I click the problem {string}', async ({ world }, text: string) => {
 })
 
 Given('the setting {string} is on', async ({ world }, key: string) => {
-  // The same module instance the app uses (Vite serves it once per URL).
-  await world.page.evaluate(async (key) => {
-    const { settings } = await import('/src/lib/settings.svelte.ts')
-    await settings.set(key as never, true as never)
-  }, key)
-  await world.settle(600)
+  await world.setting(key as keyof Settings, true as never)
 })
 
 // ---------- windows and Settings ----------
@@ -436,15 +432,7 @@ When('I copy the folder {string} as context', async ({ world }, rel: string) => 
 
 When('I choose {string} from the Copy button', async ({ world }, text: string) => {
   await world.page.locator('.pane.active .toolbar [aria-label="Copy note"]').click()
-  await expect.poll(() => world.page.evaluate(() => !!(window as any).__lastCopyMenu)).toBe(true)
-  const ok = await world.page.evaluate((text) => {
-    const item = (window as any).__lastCopyMenu.find((i: { text?: string }) => i.text === text)
-    if (!item || item.enabled === false) return false
-    item.action()
-    return true
-  }, text)
-  expect(ok, `"${text}" in the Copy menu`).toBe(true)
-  await world.settle()
+  await world.chooseFromMenu(text)
 })
 
 Then('the first document is {string}', async ({ world }, source: string) => {
@@ -546,11 +534,7 @@ Given('copying as context checks first above {int} tokens', async ({ world }, n:
 // ---------- previews from the sidebar ----------
 
 Given('link previews are {string}', async ({ world }, mode: string) => {
-  await world.page.evaluate(async (mode) => {
-    const { settings } = await import('/src/lib/settings.svelte.ts')
-    await settings.set('linkPreview', mode as never)
-  }, mode)
-  await world.settle()
+  await world.setting('linkPreview', mode as LinkPreviewMode)
 })
 
 When('I hover {string} in the sidebar', async ({ world }, rel: string) => {
@@ -602,7 +586,7 @@ When('I relaunch Quire', async ({ world }) => {
 
 When('another app changes {string} to {string}', async ({ world }, rel: string, text: string) => {
   fs.writeFileSync(world.abs(rel), text.replaceAll('\\n', '\n'))
-  await world.page.evaluate((p) => (window as any).__mock.fileChanged(p), world.abs(rel))
+  await world.page.evaluate((p) => window.__mock!.fileChanged(p), world.abs(rel))
   await world.settle(600)
 })
 
