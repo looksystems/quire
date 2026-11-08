@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titles } from '../titles.svelte'
   import { tick } from 'svelte'
   import type { LineMatch } from '../api'
   import type { SearchState } from '../search.svelte'
@@ -168,7 +169,7 @@
         onclick={() => (open ? search.collapsed.add(f.path) : search.collapsed.delete(f.path))}
       >
         <svg class="chev" class:open viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        <span class="name">{displayName(f.path)}</span>
+        <span class="name">{titles.of(f.path)}</span>
         <span class="hint">{relative(root, f.path).split('/').slice(0, -1).join('/')}</span>
         <span class="count">{f.total}</span>
       </button>

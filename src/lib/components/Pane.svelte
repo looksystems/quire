@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titles } from '../titles.svelte'
   import { tick, type Snippet } from 'svelte'
   import { Menu } from '@tauri-apps/api/menu'
   import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
@@ -63,7 +64,7 @@
   const crumbs = $derived(pane.file ? relative(root, pane.file).split('/') : [])
 
   function env(path: string): RenderEnv {
-    return { docPath: path, root, resolve: (t) => index.resolve(t, path, root) }
+    return { docPath: path, root: notes?.bundleRoot(path, root) ?? root, resolve: (t) => index.resolve(t, path, root) }
   }
 
   // ---------- public API (used by App via bind:this) ----------
@@ -514,8 +515,16 @@
     if (!t) return file && a.anchor ? { kind: 'doc', path: file, anchor: a.anchor } : null
     const base = file ? dirname(file) : (root ?? '/')
     let path = t.startsWith('/') ? t : join(base, t)
-    if (t.startsWith('/') && root && !index.files.includes(path) && index.files.includes(join(root, t))) {
-      path = join(root, t)
+    if (t.startsWith('/') && root && !index.files.includes(path)) {
+      // `/x.md` means "from the top of the bundle" (OKF), or of the open folder.
+      const bundle = file ? notes?.bundleRoot(file, root) : null
+      const hit = [bundle, root].filter((r): r is string => !!r).map((r) => join(r, t)).find((p) => index.files.includes(p))
+      if (hit) path = hit
+    }
+    // Front matter paths like `policies/x.md` are often meant from the bundle's top (OKF §6.2).
+    if (!t.startsWith('/') && !t.startsWith('.') && root && file && !index.files.includes(path)) {
+      const bundle = notes?.bundleRoot(file, root)
+      if (bundle && index.files.includes(join(bundle, t))) path = join(bundle, t)
     }
     if (!extname(path)) {
       const guess = index.resolve(t, file ?? path, root)
@@ -614,7 +623,7 @@
       ]
     } else {
       const same = t.path === pane.file
-      const label = same && t.anchor ? 'Section' : displayName(t.path)
+      const label = same && t.anchor ? 'Section' : titles.of(t.path)
       items = [
         look,
         sep,
@@ -665,7 +674,7 @@
       groups.set(b.from, list)
     }
     for (const list of groups.values()) list.sort((a, b) => a.line - b.line)
-    return [...groups.entries()].sort((a, b) => displayName(a[0]).localeCompare(displayName(b[0])))
+    return [...groups.entries()].sort((a, b) => titles.of(a[0]).localeCompare(titles.of(b[0])))
   })
 
   function segments(m: Mention): { text: string; hit: boolean }[] {
@@ -722,7 +731,7 @@
     <nav class="crumbs" aria-label="Path">
       {#each crumbs as c, i (i)}
         {#if i > 0}<span class="sep">›</span>{/if}
-        <span class:last={i === crumbs.length - 1}>{i === crumbs.length - 1 ? c.replace(/\.(md|markdown|mdown|mkdn?|mdx|mdwn)$/i, '') : c}</span>
+        <span class:last={i === crumbs.length - 1}>{i === crumbs.length - 1 ? titles.own(pane.file!) : c}</span>
         {#if i === crumbs.length - 1 && pane.dirty}<span class="edited-dot" title="Unsaved changes" aria-label="Unsaved changes"></span>{/if}
       {/each}
     </nav>
@@ -856,7 +865,7 @@
           <h3>Linked from {backlinkGroups.length} {backlinkGroups.length === 1 ? 'note' : 'notes'}</h3>
           {#each backlinkGroups as [from, mentions] (from)}
             <div class="bl-note">
-              <button class="bl-title" title={from} onclick={(e) => onbacklink?.(from, mentions[0], e)}>{displayName(from)}</button>
+              <button class="bl-title" title={from} onclick={(e) => onbacklink?.(from, mentions[0], e)}>{titles.of(from)}</button>
               {#each blExpanded.has(from) ? mentions : mentions.slice(0, BL_LINES) as m (m.line)}
                 <button class="bl-line" title="Line {m.line}" onclick={(e) => onbacklink?.(from, m, e)}>
                   {#each segments(m) as seg, j (j)}{#if seg.hit}<mark>{seg.text}</mark>{:else}{seg.text}{/if}{/each}

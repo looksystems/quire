@@ -122,6 +122,8 @@
       together along the fold to make a section of a book.
     </div>
     <p class="hint">Page width applies when View ▸ Toggle Readable Width is on (⌥⌘W).</p>
+    <label class="check"><input type="checkbox" checked={s.noteTitles} onchange={(e) => settings.set('noteTitles', e.currentTarget.checked)} /> Show notes by their title</label>
+    <p class="hint">Uses the <code>title</code> in a note's front matter (OKF, Jekyll, Hugo…) in the sidebar, tabs, Quick Open and the graph, instead of its file name.</p>
   </section>
 
   <section>

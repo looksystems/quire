@@ -26,6 +26,9 @@ pub struct NoteMeta {
     pub path: String,
     pub links: Vec<Mention>,
     pub tags: Vec<Mention>,
+    /// The YAML between the `---` lines at the top, if any (parsed by the app).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub front: Option<String>,
 }
 
 static WIKILINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!?\[\[([^\]\|#\n]*)(?:#[^\]\|\n]*)?(?:\|[^\]\n]*)?\]\]").unwrap());
@@ -166,7 +169,8 @@ pub fn scan(path: &str, text: &str) -> NoteMeta {
             }
         }
     }
-    NoteMeta { path: path.to_string(), links, tags }
+    let front = (body_start > 0).then(|| lines[1..body_start - 1].join("\n"));
+    NoteMeta { path: path.to_string(), links, tags, front }
 }
 
 #[tauri::command]

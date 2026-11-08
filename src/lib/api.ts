@@ -206,6 +206,8 @@ export interface Mention {
 }
 
 export interface NoteMeta {
+  /** Raw YAML front matter, if the note has any. */
+  front?: string
   path: string
   links: Mention[]
   tags: Mention[]

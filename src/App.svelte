@@ -12,6 +12,7 @@
   import CommandPalette, { type PaletteCommand } from './lib/components/CommandPalette.svelte'
   import { SearchState } from './lib/search.svelte'
   import { NoteIndexState, linkLabel } from './lib/notes.svelte'
+  import { titles } from './lib/titles.svelte'
   import { settings } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
   import QuickOpen from './lib/components/QuickOpen.svelte'
@@ -273,7 +274,7 @@
 
   $effect(() => {
     const file = active?.file
-    void win.setTitle(file ? basename(file) : root ? basename(root) : 'Quire')
+    void win.setTitle(file ? titles.of(file) : root ? basename(root) : 'Quire')
   })
 
   $effect(() => {
@@ -609,7 +610,7 @@
     const plan = (dest: string) => {
       const map = mover(from, dest)
       const dirty = new Set(dirtyOld.map(map))
-      const all = planEdits(links, from, dest, root, resolve)
+      const all = planEdits(links, from, dest, root, resolve, (p) => notes.bundleRoot(p, root))
       const edits = all.filter((e) => !dirty.has(e.path))
       return { edits, skipped: all.length - edits.length, others: new Set(edits.map((e) => e.path).filter((p) => !(p === dest || isUnder(p, dest)))) }
     }
@@ -1380,6 +1381,9 @@
 
   // ---------- lifecycle ----------
 
+  // Notes are shown by their front-matter title (Settings › Reading).
+  titles.lookup = (p) => (settings.current.noteTitles ? notes.info(p)?.title : undefined)
+
   // Dev only: drive sidebar file operations from tests (their context menu is native).
   if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast }
 
@@ -1600,7 +1604,7 @@
 
   {#if fileDrag}
     <div class="drag-ghost" style:left="{fileDrag.x}px" style:top="{fileDrag.y}px">
-      {isMarkdown(fileDrag.path) ? displayName(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest">→ {fileDrag.folder === root ? basename(root) : basename(fileDrag.folder)}</span>{:else if fileDrag.link}<span class="drag-dest">Insert link</span>{/if}
+      {isMarkdown(fileDrag.path) ? titles.of(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest">→ {fileDrag.folder === root ? basename(root) : basename(fileDrag.folder)}</span>{:else if fileDrag.link}<span class="drag-dest">Insert link</span>{/if}
     </div>
   {/if}
 

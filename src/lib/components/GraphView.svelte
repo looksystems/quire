@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titles } from '../titles.svelte'
   import { onMount } from 'svelte'
   import {
     forceCollide,
@@ -129,7 +130,7 @@
       const n: Node = {
         id,
         kind,
-        label: kind === 'tag' ? '#' + (g.tagNames.get(id.slice(4)) ?? id.slice(4)) : displayName(id),
+        label: kind === 'tag' ? '#' + (g.tagNames.get(id.slice(4)) ?? id.slice(4)) : titles.of(id),
         degree,
         r: kind === 'tag' ? 3 + Math.sqrt(degree) * 1.1 : 3.5 + Math.sqrt(degree) * 1.6,
         x: p?.x ?? (Math.random() - 0.5) * 400,

@@ -128,6 +128,7 @@ function devFs(): Plugin {
         let fence = false
         const lines = fs.readFileSync(p, 'utf8').split('\n')
         let start = 0
+        let front: string | undefined
         if (lines[0]?.trim() === '---') {
           const end = lines.findIndex((l, i) => i > 0 && (l.trim() === '---' || l.trim() === '...'))
           if (end > 0) {
@@ -142,6 +143,7 @@ function devFs(): Plugin {
               else if (lines[i].trim()) list = false
             }
             start = end + 1
+            front = lines.slice(1, end).join('\n')
           }
         }
         lines.forEach((line, i) => {
@@ -166,7 +168,7 @@ function devFs(): Plugin {
             }
           }
         })
-        return { path: p, links, tags }
+        return { path: p, links, tags, front }
       }),
     // Mirrors src-tauri/src/search.rs closely enough to exercise the UI.
     search_files: ({ files, query, opts }) => {

@@ -1,0 +1,133 @@
+/**
+ * Open Knowledge Format (OKF v0.2): reading what a concept's front matter says —
+ * its title, type, status, trust and freshness — for display. Never rejects
+ * anything: missing or odd fields just mean less to show.
+ * Spec: https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md
+ */
+import { load, CORE_SCHEMA } from 'js-yaml'
+import { basename, dirname, stem } from './paths'
+
+export type Trust = 'unverified' | 'machine-confirmed' | 'human-reviewed'
+
+export interface Actor {
+  by: string
+  at?: string
+}
+
+export interface Source {
+  id?: string
+  resource?: string
+  title?: string
+  author?: string
+  last_modified?: string
+}
+
+export interface NoteInfo {
+  title?: string
+  type?: string
+  description?: string
+  resource?: string
+  /** `draft`, `stable` (the default) or `deprecated`; other values are shown as they are. */
+  status?: string
+  staleAfter?: string
+  generated?: Actor
+  verified: Actor[]
+  sources: Source[]
+  /** On a bundle-root index.md. */
+  okfVersion?: string
+  /** The parsed front matter, for anything else. */
+  data: Record<string, unknown>
+}
+
+/** Front matter YAML as plain data (dates stay strings), or null if it doesn't parse. */
+export function parseFront(yaml: string): Record<string, unknown> | null {
+  try {
+    const data = load(yaml, { schema: CORE_SCHEMA })
+    return data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : undefined)
+
+function actor(v: unknown): Actor | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  const by = str(o.by)
+  return by ? { by, at: str(o.at) } : null
+}
+
+export function noteInfo(data: Record<string, unknown>): NoteInfo {
+  // A single verifier may be written as one mapping (spec §5.2).
+  const verified = (Array.isArray(data.verified) ? data.verified : data.verified ? [data.verified] : []).map(actor).filter((a): a is Actor => !!a)
+  const sources = (Array.isArray(data.sources) ? data.sources : [])
+    .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
+    .map((s) => ({ id: str(s.id), resource: str(s.resource), title: str(s.title), author: str(s.author), last_modified: str(s.last_modified) }))
+  return {
+    title: str(data.title),
+    type: str(data.type),
+    description: str(data.description),
+    resource: str(data.resource),
+    status: str(data.status)?.toLowerCase(),
+    staleAfter: str(data.stale_after),
+    generated: actor(data.generated) ?? undefined,
+    verified,
+    sources,
+    okfVersion: str(data.okf_version),
+    data,
+  }
+}
+
+/** Trust tier from who verified it (spec §5.3). */
+export function trustTier(info: Pick<NoteInfo, 'verified'>): Trust {
+  if (!info.verified.length) return 'unverified'
+  return info.verified.some((v) => v.by.startsWith('human:')) ? 'human-reviewed' : 'machine-confirmed'
+}
+
+/** The most recent verification. */
+export function lastVerified(info: Pick<NoteInfo, 'verified'>): Actor | null {
+  return [...info.verified].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))[0] ?? null
+}
+
+/** Stale once now ≥ stale_after (spec §5.5). */
+export function isStale(info: Pick<NoteInfo, 'staleAfter'>, now = Date.now()): boolean {
+  if (!info.staleAfter) return false
+  const t = Date.parse(info.staleAfter)
+  return !Number.isNaN(t) && now >= t
+}
+
+/** Reserved OKF file names (spec §3.1). */
+export const isIndex = (path: string) => basename(path).toLowerCase() === 'index.md'
+export const isLog = (path: string) => basename(path).toLowerCase() === 'log.md'
+
+/** What to call a note: its `title`, an index.md by its folder's name, else the file name. */
+export function titleOf(path: string, info?: Pick<NoteInfo, 'title'> | null): string {
+  if (info?.title) return info.title
+  if (isIndex(path)) return basename(dirname(path)) || stem(path)
+  return stem(path)
+}
+
+/** "human:jsmith@acme" → "jsmith@acme"; "reference_agent/gemini-2.5-pro" stays as it is. */
+export function actorName(by: string): string {
+  return by.replace(/^(human|process):/, '')
+}
+
+/** "3 days ago", "in 2 months", for an ISO date/time. */
+export function relativeDate(iso: string, now = Date.now()): string {
+  const t = Date.parse(iso)
+  if (Number.isNaN(t)) return iso
+  const days = Math.round((t - now) / 86_400_000)
+  const fmt = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+  const abs = Math.abs(days)
+  if (abs < 1) return fmt.format(Math.round((t - now) / 3_600_000), 'hour')
+  if (abs < 45) return fmt.format(days, 'day')
+  if (abs < 365) return fmt.format(Math.round(days / 30), 'month')
+  return fmt.format(Math.round(days / 365), 'year')
+}
+
+/** "31 Dec 2026", for an ISO date/time. */
+export function shortDate(iso: string): string {
+  const t = Date.parse(iso)
+  return Number.isNaN(t) ? iso : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}

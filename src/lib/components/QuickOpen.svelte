@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titles } from '../titles.svelte'
   import { displayName, relative } from '../paths'
   import type { OpenWhere } from '../pane.svelte'
   import { fuzzyScore } from '../fuzzy'
@@ -26,10 +27,11 @@
 
   const results = $derived.by(() => {
     const q = query.trim().toLowerCase()
-    const items = files.map((f) => ({ path: f, rel: relative(root, f) }))
+    // Match the title too (shown as the name), not just the path.
+    const items = files.map((f) => ({ path: f, rel: relative(root, f), title: titles.of(f) }))
     if (!q) return items.slice(0, 60)
     return items
-      .map((it) => ({ ...it, s: score(q, it.rel.toLowerCase()) }))
+      .map((it) => ({ ...it, s: Math.max(score(q, it.rel.toLowerCase()), it.title === displayName(it.path) ? -1 : score(q, it.title.toLowerCase()) + 10) }))
       .filter((it) => it.s >= 0)
       .sort((a, b) => b.s - a.s)
       .slice(0, 60)
@@ -64,7 +66,7 @@
     <div class="palette-list">
       {#each results as r, i (r.path)}
         <button class="palette-item" class:sel={i === selected} onmouseenter={() => (selected = i)} onclick={(e) => onpick(r.path, whereFrom(e))}>
-          <span class="name">{displayName(r.path)}</span>
+          <span class="name">{titles.of(r.path)}</span>
           <span class="hint">{r.rel}</span>
         </button>
       {:else}

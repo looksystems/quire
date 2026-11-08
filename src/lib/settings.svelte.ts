@@ -25,6 +25,8 @@ export interface Settings {
   autoSave: boolean
   /** After renaming a note, fix links to it in other notes. */
   updateLinks: 'ask' | 'always' | 'never'
+  /** Show notes by their front-matter `title` instead of their file name. */
+  noteTitles: boolean
 }
 
 export const DEFAULTS: Settings = {
@@ -41,6 +43,7 @@ export const DEFAULTS: Settings = {
   autoUpdate: true,
   autoSave: false,
   updateLinks: 'ask',
+  noteTitles: true,
 }
 
 export const FONT_STACKS: Record<DocFont, string> = {

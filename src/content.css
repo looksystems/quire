@@ -637,6 +637,51 @@
 .markdown-body .prop-empty {
   color: var(--fg-faint);
 }
+/* Nested front matter (OKF generated / verified / sources…): small key-value cards. */
+.markdown-body .properties .prop-records {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.markdown-body .properties .prop-record {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 12px;
+  row-gap: 1px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+}
+.markdown-body .properties .prop-key {
+  color: var(--fg-faint);
+  white-space: nowrap;
+}
+.markdown-body .prop-actor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--inline-code-bg);
+  white-space: nowrap;
+}
+.markdown-body .prop-actor::before {
+  font-size: 0.85em;
+}
+.markdown-body .prop-actor[data-kind='human']::before {
+  content: '●';
+  color: #1a7f37;
+}
+.markdown-body .prop-actor[data-kind='process']::before {
+  content: '⚙';
+  color: var(--fg-faint);
+}
+.markdown-body .prop-actor[data-kind='agent']::before {
+  content: '✦';
+  color: #8250df;
+}
+.markdown-body .prop-date {
+  font-variant-numeric: tabular-nums;
+}
 
 /* ============ Embeds ============ */
 

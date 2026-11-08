@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titles } from '../titles.svelte'
   import type { Entry, LineMatch } from '../api'
   import type { SearchState } from '../search.svelte'
   import type { TagCount } from '../notes.svelte'
@@ -75,7 +76,7 @@
   const filtered = $derived.by(() => {
     const q = filter.trim().toLowerCase()
     if (!q) return []
-    return index.markdownFiles.filter((f) => relative(tree.root, f).toLowerCase().includes(q)).slice(0, 300)
+    return index.markdownFiles.filter((f) => relative(tree.root, f).toLowerCase().includes(q) || titles.own(f).toLowerCase().includes(q)).slice(0, 300)
   })
 
   let outlineEl: HTMLElement | undefined = $state()
@@ -136,7 +137,7 @@
             <button class="tree-row flat" class:active={activeFile === f} onclick={(e) => onopen(f, e)} title={f}
               onpointerdown={(e) => ondragfile(f, e, false)}
               oncontextmenu={(e) => { e.preventDefault(); oncontext({ name: basename(f), path: f, is_dir: false }, e) }}>
-              <span class="name">{displayName(f)}</span>
+              <span class="name">{titles.own(f)}</span>
               <span class="hint">{relative(tree.root, f).split('/').slice(0, -1).join('/')}</span>
             </button>
           {:else}

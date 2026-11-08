@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titles } from '../titles.svelte'
   import type { Entry } from '../api'
   import type { TreeState } from '../workspace.svelte'
   import { displayName } from '../paths'
@@ -19,7 +20,9 @@
 
   let { entry, depth, tree, mdDirs, active, onopen, oncontext, ondragfile, onrename }: Props = $props()
 
-  const label = $derived(entry.is_dir ? entry.name : displayName(entry.name))
+  const label = $derived(entry.is_dir ? entry.name : titles.own(entry.path))
+  /** The rename field edits the file name, not the title. */
+  const fileLabel = $derived(entry.is_dir ? entry.name : displayName(entry.name))
   let done = false
 
   /** Focus the field with the name (without extension) selected. */
@@ -31,7 +34,7 @@
   function finish(value: string | null) {
     if (done) return
     done = true
-    onrename(entry, value === null || value.trim() === label ? null : value)
+    onrename(entry, value === null || value.trim() === fileLabel ? null : value)
   }
 
   const open = $derived(tree.expanded.has(entry.path))
@@ -45,7 +48,7 @@
     <span class="chev-space"></span>
     <input
       class="rename-input"
-      value={label}
+      value={fileLabel}
       use:field
       spellcheck="false"
       autocomplete="off"

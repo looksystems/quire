@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titles } from '../titles.svelte'
   import { tick, type Snippet } from 'svelte'
   import { mountAsync } from 'pele/lazy'
   import { ID_PREFIX, slugify } from '../markdown/render'
@@ -576,7 +577,7 @@
           title.className = 'wikilink embed-title'
           title.dataset.path = path
           if (anchor) title.dataset.anchor = anchor
-          title.textContent = displayName(path) + (anchor ? ` › ${anchor}` : '')
+          title.textContent = titles.of(path) + (anchor ? ` › ${anchor}` : '')
           el.replaceChildren(title, body)
           await enhance(body, [...chain, path], gen)
         } catch (err) {

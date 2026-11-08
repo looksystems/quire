@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { titles } from '../titles.svelte'
   import { onMount, tick } from 'svelte'
   import Viewer, { type LinkAction } from './Viewer.svelte'
   import { fetchLinkPreview, type LinkPreview } from '../api'
@@ -29,7 +30,7 @@
 
   const title = $derived(
     target.kind === 'doc'
-      ? displayName(target.path) + (target.anchor ? ` › ${target.anchor}` : '')
+      ? titles.of(target.path) + (target.anchor ? ` › ${target.anchor}` : '')
       : (() => {
           try {
             return new URL(target.url).hostname.replace(/^www\./, '')

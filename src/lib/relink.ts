@@ -30,6 +30,8 @@ export function retarget(
   root: string | null,
   /** How a wikilink target resolves (to check a bare name isn't taken by another note). */
   resolve?: (target: string, from: string) => string | null,
+  /** What `/` means in a Markdown link (an OKF bundle's top folder); default `root`. */
+  linkRoot: string | null = root,
 ): string | null {
   const w = WIKI.exec(markup)
   if (w) {
@@ -52,8 +54,8 @@ export function retarget(
     const hash = raw.indexOf('#')
     const anchor = hash >= 0 ? raw.slice(hash) : ''
     const angled = m[2] === '<'
-    const absolute = raw.startsWith('/') && !!root && isUnder(newPath, root)
-    let path = absolute ? '/' + relative(root, newPath) : relPath(dirname(from), newPath)
+    const absolute = raw.startsWith('/') && !!linkRoot && isUnder(newPath, linkRoot)
+    let path = absolute ? '/' + relative(linkRoot, newPath) : relPath(dirname(from), newPath)
     const old = hash >= 0 ? raw.slice(0, hash) : raw
     if (old.startsWith('./') && !path.startsWith('.')) path = './' + path
     if (!extname(safeDecode(old))) path = path.replace(/\.(md|markdown)$/i, '')
@@ -108,6 +110,8 @@ export function planEdits(
   to: string,
   root: string | null,
   resolve?: (target: string, from: string) => string | null,
+  /** The top folder `/`-links in a note mean (by the note's current path). */
+  linkRootOf?: (note: string) => string | null,
 ): LineEdit[] {
   const map = mover(from, to)
   // The index still has the old paths: resolve there, then follow the move.
@@ -122,7 +126,7 @@ export function planEdits(
     if (m.end <= m.start) continue
     const markup = m.text.slice(m.start, m.end)
     const path = map(l.from)
-    const next = retarget(markup, path, map(l.to), root, after)
+    const next = retarget(markup, path, map(l.to), root, after, linkRootOf ? (linkRootOf(l.from) ?? root) : root)
     if (!next) continue
     const key = `${path}\n${m.line}\n${markup}`
     if (seen.has(key)) continue

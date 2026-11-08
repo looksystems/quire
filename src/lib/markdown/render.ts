@@ -149,18 +149,65 @@ function splitFrontmatter(src: string): { data: Record<string, unknown> | null; 
   return { data: null, body: src.slice(m[0].length) }
 }
 
-function renderValue(key: string, value: unknown, env: RenderEnv): string {
+/** A date (or date-time) from front matter, readable; the exact value on hover. */
+function renderDate(d: Date, raw: string): string {
   const esc = md.utils.escapeHtml
-  if (value === null || value === undefined) return '<span class="prop-empty">—</span>'
+  const midnight = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0
+  const text = midnight
+    ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    : d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return `<time class="prop-date" datetime="${esc(d.toISOString())}" title="${esc(raw)}">${esc(text)}</time>`
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
+
+/** Keys whose values name something to open: a URL, or a path in the bundle (OKF §6.2). */
+const LINK_KEYS = /^(resource|computation|url|link|href|source)$/i
+
+function renderValue(key: string, value: unknown, env: RenderEnv, depth = 0): string {
+  const esc = md.utils.escapeHtml
+  if (value === null || value === undefined || value === '') return '<span class="prop-empty">—</span>'
   if (Array.isArray(value)) {
-    return `<div class="prop-list">${value.map((v) => `<span class="prop-chip">${renderValue(key, v, env)}</span>`).join('')}</div>`
+    if (!value.length) return '<span class="prop-empty">—</span>'
+    // A list of records (OKF `sources`, `verified`, `parameters`): one small table each.
+    if (value.every((v) => v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date))) {
+      return `<div class="prop-records">${value.map((v) => renderValue(key, v, env, depth + 1)).join('')}</div>`
+    }
+    return `<div class="prop-list">${value.map((v) => `<span class="prop-chip">${renderValue(key, v, env, depth + 1)}</span>`).join('')}</div>`
   }
-  if (value instanceof Date) return esc(value.toISOString().replace(/T00:00:00\.000Z$/, '').replace('T', ' ').replace(/\.\d+Z$/, ''))
+  if (value instanceof Date) return renderDate(value, value.toISOString())
   if (typeof value === 'boolean') return `<input type="checkbox" disabled${value ? ' checked' : ''}>`
-  if (typeof value === 'object') return `<code>${esc(JSON.stringify(value))}</code>`
+  if (typeof value === 'number') return `<span class="prop-number">${esc(value.toLocaleString())}</span>`
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+    if (depth > 4) return `<code>${esc(JSON.stringify(value))}</code>`
+    const rows = entries.map(([k, v]) => `<span class="prop-key">${esc(k)}</span><span class="prop-val">${renderValue(k, v, env, depth + 1)}</span>`).join('')
+    return `<div class="prop-record">${rows}</div>`
+  }
   const s = String(value)
   if (/^tags?$/i.test(key)) return `<span class="tag">#${esc(s.replace(/^#/, ''))}</span>`
-  return md.renderInline(s, env as unknown as Record<string, unknown>)
+  if (ISO_DATE.test(s.trim())) {
+    const d = new Date(s.trim())
+    if (!Number.isNaN(d.getTime())) return renderDate(d, s)
+  }
+  // OKF actors: human:jsmith, process:nightly, agent/version.
+  const actor = /^(human|process):(.+)$/.exec(s.trim())
+  if (actor || (/^(by|author)$/i.test(key) && /^[\w.-]+\/[\w.-]+$/.test(s.trim()))) {
+    const kind = actor ? actor[1] : 'agent'
+    const name = actor ? actor[2] : s.trim()
+    return `<span class="prop-actor" data-kind="${kind}" title="${esc(s)}">${esc(name)}</span>`
+  }
+  if (LINK_KEYS.test(key) && !/\s/.test(s.trim())) {
+    const t = s.trim()
+    if (/^https?:\/\//i.test(t)) return `<a href="${esc(t)}">${esc(t)}</a>`
+    // Another URI scheme (bigquery://, looker://…) names an asset Quire can't open.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(t)) return `<code>${esc(t)}</code>`
+    return `<a href="${esc(t)}">${esc(t)}</a>`
+  }
+  // A fresh env: the body's footnotes live on `env` and would be appended to every value.
+  const fresh: Record<string, unknown> = { ...env }
+  delete fresh.footnotes
+  return md.renderInline(s, fresh)
 }
 
 function renderProperties(data: Record<string, unknown>, env: RenderEnv): string {

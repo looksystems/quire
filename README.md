@@ -26,6 +26,7 @@ A fast macOS Markdown viewer built with Tauri 2 + Svelte 5.
 - **Status bar:** words, reading time, when the file was last edited, and how far you've read.
 - **Code blocks:** Copy and Wrap buttons on every block; optional line numbers and wrap-by-default in Settings.
 - **Tags:** the tag list (Find in Files with an empty search) shows every tag with its count. Right-click a tag, or use Rename… above a tag's results, to rename it in every note — inline `#tags`, nested ones (`#tag/child`) and front-matter `tags:` lists, but not code. Renaming onto an existing tag merges them; Quire asks first when more than one note changes, and ⌘Z undoes it.
+- **Open Knowledge Format (OKF):** folders of concepts with YAML front matter ([spec](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md)) display properly. Nested front matter (`generated`, `verified`, `sources`…) shows as small key-value cards, dates are readable, `human:`/`process:` actors are chips, and `resource` paths and URLs are links. Notes are shown by their `title` across the app (Settings › Reading › Show notes by their title). `/`-links resolve from the bundle's top folder — the nearest folder whose `index.md` declares `okf_version`, or the top of the run of folders with an `index.md` — so a bundle inside a bigger folder still works. See `samples/okf/`.
 - **Command palette:** ⇧⌘P lists every command with its shortcut, plus settings toggles.
 - **Drag to split:** drag a file from the sidebar onto a pane: drop on an edge to open it beside or below, or in the middle to open it there.
 - **Remembers where you were:** windows, native tab groups, panes, open notes and scroll positions come back after you quit and relaunch. Returning to a note in the same window resumes at the same place.
@@ -49,7 +50,7 @@ pnpm tauri build                             # release .app + .dmg
 pnpm check                                   # type-check
 ```
 
-`samples/` holds stress-test documents covering every feature and many edge cases.
+`samples/` holds stress-test documents covering every feature and many edge cases; `samples/okf/` is a small OKF bundle (types, statuses, trust tiers, stale concepts, sources and citations, `/`-links, index and log files).
 
 `pnpm dev` on its own serves the UI in a normal browser with a mocked Tauri backend (`src/dev/tauri-mock.ts`, plus a dev-only file API in `vite.config.ts`). That's useful for UI work and automated browser testing: open `http://localhost:5173/?folder=/abs/path&file=/abs/path/file.md` and trigger menu commands with `__mock.menu('find')`.
 
