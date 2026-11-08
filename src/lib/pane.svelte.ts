@@ -1,4 +1,3 @@
-import type { OutlineItem } from './components/Sidebar.svelte'
 
 /** Reactive state for one document pane; outlives the component that renders it. */
 export class PaneState {
@@ -34,6 +33,13 @@ export class PaneState {
 
 /** Last scroll position per note, for this window (returning to a note resumes there). */
 export const lastScroll = new Map<string, number>()
+
+/** A heading in the outline. */
+export interface OutlineItem {
+  level: number
+  text: string
+  id: string
+}
 
 export type OpenWhere = 'here' | 'tab' | 'window' | 'right' | 'down'
 /** What a pane's Copy button copies. */

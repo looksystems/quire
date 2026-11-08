@@ -20,6 +20,12 @@ export interface Change {
   after: string
 }
 
+/** A change shown before it's made (in ChangesPreview), labelled for people. */
+export interface FileChange extends Change {
+  /** Shown instead of the path. */
+  label: string
+}
+
 export interface EditsIO {
   read(path: string): Promise<string>
   write(path: string, text: string): Promise<void>

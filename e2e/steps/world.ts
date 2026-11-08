@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { MockHooks } from '../../src/dev/tauri-mock'
+import type { QuireWindow } from '../../src/lib/app/window.svelte'
 import { COMMANDS } from '../../src/lib/commands'
 import type { Settings } from '../../src/lib/settings.svelte'
 
@@ -121,10 +122,19 @@ export class World {
     return this.page.evaluate(() => navigator.clipboard.readText())
   }
 
-  /** Call one of the app's dev-only file operations (window.__files). */
-  async files(name: string, ...args: unknown[]) {
-    await this.page.evaluate(([name, args]) => (window as any).__files[name as string](...(args as unknown[])), [name, args] as const)
+  /** Do something with the window itself (window.__quire, development builds), then let it settle. */
+  async app<T, A = undefined>(fn: (w: QuireWindow, arg: A) => T | Promise<T>, arg?: A): Promise<T> {
+    const handle = await this.page.evaluateHandle(() => window.__quire!)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const result = (await handle.evaluate(fn as any, arg)) as T
     await this.settle()
+    return result
+  }
+
+  /** A file or folder in the vault, as the sidebar knows it. */
+  entry(rel: string) {
+    const path = this.abs(rel)
+    return { name: path.split('/').pop()!, path, is_dir: !rel.endsWith('.md') }
   }
 
   /** The source editor's CodeMirror view, evaluated in the page. */

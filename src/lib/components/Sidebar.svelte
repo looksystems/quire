@@ -12,14 +12,8 @@
   import ThemeButton from './ThemeButton.svelte'
   import type { Appearance } from '../api'
   import { settings } from '../settings.svelte'
-
-  export type SidebarMode = 'files' | 'outline' | 'search' | 'problems'
-
-  export interface OutlineItem {
-    level: number
-    text: string
-    id: string
-  }
+  import type { SidebarMode } from '../app/ui.svelte'
+  import type { OutlineItem } from '../pane.svelte'
 
   interface Props {
     tree: TreeState

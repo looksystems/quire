@@ -51,7 +51,7 @@ When('I click {string} in the offer', async ({ world }, label: string) => {
 
 Then('the open folder is {string}', async ({ world }, rel: string) => {
   const want = world.abs(rel)
-  await expect.poll(() => world.page.evaluate(() => (window as any).__root?.())).toBe(want)
+  await expect.poll(() => world.app((w) => w.workspace.opened)).toBe(want)
 })
 
 When('I choose {string}', async ({ world }, label: string) => {
@@ -201,13 +201,11 @@ When('I click {string} in the sidebar', async ({ world }, rel: string) => {
 })
 
 When('I rename {string} to {string}', async ({ world }, rel: string, name: string) => {
-  const path = world.abs(rel)
-  await world.files('renameEntry', { name: path.split('/').pop(), path, is_dir: !rel.endsWith('.md') }, name)
+  await world.app((w, [entry, name]) => w.files.rename(entry, name), [world.entry(rel), name] as const)
 })
 
 When('I move {string} into {string}', async ({ world }, rel: string, dir: string) => {
-  const path = world.abs(rel)
-  await world.files('moveEntry', { name: path.split('/').pop(), path, is_dir: !rel.endsWith('.md') }, world.abs(dir))
+  await world.app((w, [entry, dir]) => w.files.move(entry, dir), [world.entry(rel), world.abs(dir)] as const)
 })
 
 When('I drag {string} onto the folder {string}', async ({ world }, rel: string, dir: string) => {
@@ -226,8 +224,7 @@ When('I drag {string} onto the folder {string}', async ({ world }, rel: string, 
 })
 
 When('I move {string} to the Trash', async ({ world }, rel: string) => {
-  const path = world.abs(rel)
-  await world.files('trashEntry', { name: path.split('/').pop(), path, is_dir: !rel.endsWith('.md') })
+  await world.app((w, entry) => w.files.trash(entry), world.entry(rel))
 })
 
 When('I undo the last change to my files', async ({ world }) => {
@@ -237,7 +234,7 @@ When('I undo the last change to my files', async ({ world }) => {
 })
 
 When('I rename the tag {string} to {string}', async ({ world }, from: string, to: string) => {
-  await world.files('renameTag', from, to)
+  await world.app((w, [from, to]) => w.tags.rename(from, to), [from, to] as const)
 })
 
 // ---------- search ----------
@@ -427,7 +424,7 @@ Then(/^the clipboard holds (\d+) documents?$/, async ({ world }, n: string) => {
 })
 
 When('I copy the folder {string} as context', async ({ world }, rel: string) => {
-  await world.files('copyContext', { folder: world.abs(rel) })
+  await world.app((w, folder) => w.share.copyContext({ folder }), world.abs(rel))
 })
 
 When('I choose {string} from the Copy button', async ({ world }, text: string) => {

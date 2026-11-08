@@ -7,7 +7,7 @@
   import { displayName } from '../paths'
   import { classifyUrl } from '../markdown/embeds'
   import { embedPort, fetchLinkPreview, fetchOembed, getLinkPreviewsAuto, type LinkPreview } from '../api'
-  import type { OutlineItem } from './Sidebar.svelte'
+  import type { OutlineItem } from '../pane.svelte'
   import Lightbox, { type LightboxItem } from './Lightbox.svelte'
   import { settings } from '../settings.svelte'
 
