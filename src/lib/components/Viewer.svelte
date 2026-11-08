@@ -173,16 +173,28 @@
     return scroller?.scrollTop ?? 0
   }
 
+  /**
+   * The element an anchor points to: by id (as written or slugged), else a heading
+   * with that text — `[[Note#Title]]` still finds `## Title {#custom-id}`.
+   */
+  function findAnchor(root: ParentNode, raw: string): Element | null {
+    const id = raw.replace(/^#/, '').replace(ID_PREFIX, '')
+    let decoded = id
+    try {
+      decoded = decodeURIComponent(id)
+    } catch {}
+    const bare = [id, slugify(id), slugify(decoded)]
+    for (const c of [...bare.map((c) => ID_PREFIX + c), ...bare]) {
+      const el = root.querySelector(`[id="${CSS.escape(c)}"]`) ?? root.querySelector(`[name="${CSS.escape(c)}"]`)
+      if (el) return el
+    }
+    const want = slugify(decoded)
+    return [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')].find((h) => slugify(h.textContent ?? '') === want) ?? null
+  }
+
   export function scrollToAnchor(raw: string, smooth = true) {
     if (!content || !scroller) return
-    const id = raw.replace(/^#/, '').replace(ID_PREFIX, '')
-    const bare = [id, slugify(id), slugify(decodeURIComponent(id))]
-    const candidates = [...bare.map((c) => ID_PREFIX + c), ...bare]
-    let el: Element | null = null
-    for (const c of candidates) {
-      el = content.querySelector(`[id="${CSS.escape(c)}"]`) ?? content.querySelector(`[name="${CSS.escape(c)}"]`)
-      if (el) break
-    }
+    const el = findAnchor(content, raw)
     if (!el) return
     const top = (el as HTMLElement).getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 12
     scroller.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' })
@@ -580,8 +592,7 @@
 
   /** Keep only the heading matching `anchor` and the content up to the next heading of equal or higher rank. */
   function extractSection(body: HTMLElement, anchor: string) {
-    const id = ID_PREFIX + slugify(anchor)
-    const heading = body.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`)
+    const heading = findAnchor(body, anchor) as HTMLElement | null
     if (!heading || !/^H[1-6]$/.test(heading.tagName)) return
     const level = Number(heading.tagName[1])
     const keep: Node[] = [heading]

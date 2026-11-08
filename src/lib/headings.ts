@@ -2,18 +2,10 @@
  * Renamed headings: noticing them between two versions of a note, and pointing
  * `[[Note#Heading]]` / `[text](Note.md#heading)` links at the new text.
  */
-import { slugify } from './markdown/slug'
+import { listHeadings, type ParsedHeading as Heading } from './markdown/render'
 import { encodeDest } from './relink'
 
-export interface Heading {
-  /** As written (inline Markdown included). */
-  text: string
-  level: number
-  /** 1-based line of the heading text. */
-  line: number
-  /** The id the rendered page gives it (`intro`, then `intro-1` for a repeat…). */
-  anchor: string
-}
+export type { Heading }
 
 export interface HeadingRename {
   old: string
@@ -28,91 +20,10 @@ export interface HeadingChanges {
   anchors: HeadingRename[]
 }
 
-/** `## Text ##` (text may be empty: a bare `#` is still a heading). */
-const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
-const SETEXT = /^ {0,3}(=+|-+)[ \t]*$/
 const FENCE = /^ {0,3}(```|~~~)/
-/** Lines that can't be the text of an underlined heading. */
-const NOT_PARA = /^\s*([-*+]\s|\d+[.)]\s|>|\||<)|^( {4}|\t)/
 
-/**
- * The heading's text as the renderer slugs it: link text kept, wikilinks, images,
- * #tags and emphasis markers dropped (markdown-it-anchor uses the plain text).
- */
-function plain(text: string): string {
-  return text
-    .replace(/!?\[\[[^\]]*\]\]/g, '')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(^|\s)#[\p{L}\p{N}_\-/]+/gu, '$1')
-    .replace(/`([^`]*)`/g, '$1')
-    .replace(/(\*\*|__|\*|_|~~|==)(?=\S)([^]*?\S)\1/g, '$2')
-}
-
-/** Every ATX (`## Text`) and underlined (`Text` / `===`) heading, outside code and front matter. */
-export function headingList(text: string): Heading[] {
-  const lines = text.split('\n')
-  /** `slug`: the text the renderer makes the id from (lines of an underlined heading run together). */
-  const out: (Omit<Heading, 'anchor'> & { slug: string })[] = []
-  let i = 0
-  if (lines[0]?.trim() === '---') {
-    const end = lines.findIndex((l, n) => n > 0 && /^(---|\.\.\.)\s*$/.test(l))
-    if (end > 0) i = end + 1
-  }
-  let fence: string | null = null
-  /** The paragraph so far (null: the current block can't become a heading). */
-  let para: { lines: string[]; start: number } | null = null
-  let blank = true
-  for (; i < lines.length; i++) {
-    const line = lines[i]
-    const f = FENCE.exec(line)
-    if (fence || f) {
-      if (!fence) fence = f![1]
-      else if (f && f[1] === fence) fence = null
-      para = null
-      blank = !fence
-      continue
-    }
-    if (!line.trim()) {
-      para = null
-      blank = true
-      continue
-    }
-    const atx = ATX.exec(line)
-    if (atx) {
-      const t = (atx[2] ?? '').trim()
-      out.push({ text: t, slug: t, level: atx[1].length, line: i + 1 })
-      para = null
-      blank = true
-      continue
-    }
-    const under = SETEXT.exec(line)
-    if (under && para?.lines.length) {
-      out.push({ text: para.lines.join(' ').replace(/\s+/g, ' ').trim(), slug: para.lines.join(''), level: under[1][0] === '=' ? 1 : 2, line: para.start + 1 })
-      para = null
-      blank = true
-      continue
-    }
-    // A rule (---, ***) on its own ends the block.
-    if (/^ {0,3}([-*_])( *\1){2,} *$/.test(line)) {
-      para = null
-      blank = true
-      continue
-    }
-    if (blank) para = NOT_PARA.test(line) ? null : { lines: [], start: i }
-    if (para) para.lines.push(line.trim())
-    blank = false
-  }
-  // Ids as the renderer makes them unique: slug, slug-1, slug-2… (skipping ones taken).
-  const taken = new Set<string>()
-  return out.map(({ slug, ...h }) => {
-    const base = slugify(plain(slug))
-    let id = base
-    for (let n = 1; taken.has(id); n++) id = `${base}-${n}`
-    taken.add(id)
-    return { ...h, anchor: id }
-  })
-}
+/** Every heading in a note, with its rendered id (from the renderer's own parser). */
+export const headingList = (text: string): Heading[] => listHeadings(text)
 
 /** Just the heading texts. */
 export const headingsOf = (text: string) => headingList(text).map((h) => h.text)

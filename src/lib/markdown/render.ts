@@ -69,12 +69,66 @@ function createMarkdown(): MarkdownIt {
     .use(wikilinks)
     .use(tags)
     .use(linkEmbeds)
-    .use(anchor, { slugify, tabIndex: false })
+    .use(headingIds)
+    // A repeated custom id gets a -1 suffix like a repeated heading (instead of failing the render).
+    .use(anchor, { slugify, tabIndex: false, failOnNonUnique: false })
 
   return md
 }
 
+/** `## Title {#my-id}` (Pandoc / kramdown / MkDocs): the heading's id, not shown in its text. */
+export const CUSTOM_ID = /\s*\{\s*#([^\s{}#]+)[^{}]*\}\s*$/
+
+function headingIds(md: MarkdownIt) {
+  // Before inline parsing, so the braces never become text (or a #tag).
+  md.core.ruler.after('block', 'heading_ids', (state) => {
+    const tokens = state.tokens
+    for (let i = 0; i < tokens.length - 1; i++) {
+      if (tokens[i].type !== 'heading_open' || tokens[i + 1].type !== 'inline') continue
+      const inline = tokens[i + 1]
+      const m = CUSTOM_ID.exec(inline.content)
+      if (!m || m.index === 0) continue
+      inline.content = inline.content.slice(0, m.index)
+      tokens[i].attrSet('id', m[1])
+    }
+  })
+}
+
 const md = createMarkdown()
+
+export interface ParsedHeading {
+  /** As written, without a `{#id}` (lines of an underlined heading joined with a space). */
+  text: string
+  level: number
+  /** 1-based line in the note. */
+  line: number
+  /** The id the page gives it: its slug made unique (`intro`, `intro-1`…), or its `{#id}`. */
+  anchor: string
+}
+
+/**
+ * Every heading in a note as the renderer sees it — inside blockquotes, lists and
+ * callouts too — with the ids the rendered page gives them.
+ */
+export function listHeadings(src: string): ParsedHeading[] {
+  const { body } = splitFrontmatter(src)
+  // Front matter is cut off before parsing (invalid YAML is replaced by a block of the same height).
+  const offset = src.endsWith(body) ? src.slice(0, src.length - body.length).split('\n').length - 1 : 0
+  const env = { docPath: '/', root: null, resolve: () => null }
+  const tokens = md.parse(body, env)
+  const out: ParsedHeading[] = []
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const t = tokens[i]
+    if (t.type !== 'heading_open' || tokens[i + 1].type !== 'inline') continue
+    out.push({
+      text: tokens[i + 1].content.replace(/\s*\n\s*/g, ' ').trim(),
+      level: Number(t.tag.slice(1)),
+      line: (t.map?.[0] ?? 0) + 1 + offset,
+      anchor: String(t.attrGet('id') ?? '').replace(ID_PREFIX, ''),
+    })
+  }
+  return out
+}
 
 // ---------- front matter ----------
 
