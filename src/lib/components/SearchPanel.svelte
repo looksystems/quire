@@ -156,60 +156,62 @@
     </div>
   {/if}
 
-  {#if browsing && lifecycle?.concepts}
-    {@const c = lifecycle}
-    {#snippet chip(query: string, label: string, n: number, kind: string, title = '')}
-      {#if n}<button class="tag-chip status-chip" data-status={kind} class:on={terms.positive.has(query)} class:neg={terms.negative.has(query)} title="{title || query}
-{HOW}" onclick={pick(query)}>{label}<span>{n}</span></button>{/if}
-    {/snippet}
-    <div class="tag-browser">
-      {#if types.length}
-        <div class="tag-browser-head">Types</div>
+  {#if browsing}
+    <!-- One scrolling area for types, status, trust and tags (capped while results show below). -->
+    <div class="search-browse" class:split={!!search.result}>
+      {#if lifecycle?.concepts}
+      {@const c = lifecycle}
+      {#snippet chip(query: string, label: string, n: number, kind: string, title = '')}
+        {#if n}<button class="tag-chip status-chip" data-status={kind} class:on={terms.positive.has(query)} class:neg={terms.negative.has(query)} title={`${title || query}\n${HOW}`} onclick={pick(query)}>{label}<span>{n}</span></button>{/if}
+      {/snippet}
+      <div class="tag-browser">
+        {#if types.length}
+          <div class="tag-browser-head">Types</div>
+          <div class="tag-chips">
+            {#each types as t (t.type)}
+              {@const q = filterQuery('type', t.type)}
+              <button class="tag-chip type-chip" class:on={terms.positive.has(q.toLowerCase())} class:neg={terms.negative.has(q.toLowerCase())} title={`${q}\n${HOW}`} onclick={pick(q)}>{t.type}<span>{t.count}</span></button>
+            {/each}
+          </div>
+        {/if}
+        <div class="tag-browser-head">Status</div>
         <div class="tag-chips">
-          {#each types as t (t.type)}
-            {@const q = filterQuery('type', t.type)}
-            <button class="tag-chip type-chip" class:on={terms.positive.has(q.toLowerCase())} class:neg={terms.negative.has(q.toLowerCase())} title="{q}
-{HOW}" onclick={pick(q)}>{t.type}<span>{t.count}</span></button>
+          {@render chip('status:stable', 'Stable', c.stable, 'stable', 'status:stable (including concepts that don’t say)')}
+          {@render chip('status:draft', 'Draft', c.draft, 'draft')}
+          {@render chip('status:deprecated', 'Deprecated', c.deprecated, 'deprecated')}
+          {@render chip('status:none', 'No status', c.noStatus, 'none', 'status:none — concepts without a status (they count as stable)')}
+          {@render chip('is:stale', 'Stale', c.stale, 'stale', 'is:stale — past their stale_after date')}
+          {@render chip('is:fresh', 'Fresh', c.fresh, 'fresh', 'is:fresh — stale_after still ahead')}
+        </div>
+        <div class="tag-browser-head">Trust</div>
+        <div class="tag-chips">
+          {@render chip('trust:human-reviewed', 'Human-reviewed', c.human, 'human', 'trust:human-reviewed — verified by a human: actor')}
+          {@render chip('trust:machine-confirmed', 'Machine-confirmed', c.machine, 'machine', 'trust:machine-confirmed — verified by processes or agents only')}
+          {@render chip('trust:unverified', 'Unverified', c.unverified, 'unverified', 'trust:unverified — no verified entries')}
+        </div>
+      </div>
+    {/if}
+
+      {#if tags.length}
+      <div class="tag-browser">
+        <div class="tag-browser-head">Tags</div>
+        <div class="tag-chips">
+          {#each tags as t (t.tag)}
+            {#if search.renamingTag === t.tag}
+              <span class="tag-chip renaming">#<input class="rename-input" value={t.tag} use:tagField spellcheck="false" autocomplete="off" aria-label="New tag name"
+                onkeydown={(e) => renameKeys(e, t.tag)} onblur={(e) => finishRename(t.tag, e.currentTarget.value)} /></span>
+            {:else}
+              <button class="tag-chip" class:on={terms.positive.has('#' + t.tag.toLowerCase())} class:neg={terms.negative.has('#' + t.tag.toLowerCase())}
+                title={`Notes tagged #${t.tag} — right-click to rename\n${HOW}`} onclick={pick('#' + t.tag)}
+                oncontextmenu={(e) => {
+                  e.preventDefault()
+                  ontagmenu?.(t.tag, e)
+                }}>#{t.tag}<span>{t.count}</span></button>
+            {/if}
           {/each}
         </div>
-      {/if}
-      <div class="tag-browser-head">Status</div>
-      <div class="tag-chips">
-        {@render chip('status:stable', 'Stable', c.stable, 'stable', 'status:stable (including concepts that don’t say)')}
-        {@render chip('status:draft', 'Draft', c.draft, 'draft')}
-        {@render chip('status:deprecated', 'Deprecated', c.deprecated, 'deprecated')}
-        {@render chip('status:none', 'No status', c.noStatus, 'none', 'status:none — concepts without a status (they count as stable)')}
-        {@render chip('is:stale', 'Stale', c.stale, 'stale', 'is:stale — past their stale_after date')}
-        {@render chip('is:fresh', 'Fresh', c.fresh, 'fresh', 'is:fresh — stale_after still ahead')}
       </div>
-      <div class="tag-browser-head">Trust</div>
-      <div class="tag-chips">
-        {@render chip('trust:human-reviewed', 'Human-reviewed', c.human, 'human', 'trust:human-reviewed — verified by a human: actor')}
-        {@render chip('trust:machine-confirmed', 'Machine-confirmed', c.machine, 'machine', 'trust:machine-confirmed — verified by processes or agents only')}
-        {@render chip('trust:unverified', 'Unverified', c.unverified, 'unverified', 'trust:unverified — no verified entries')}
-      </div>
-    </div>
-  {/if}
-
-  {#if browsing && tags.length}
-    <div class="tag-browser">
-      <div class="tag-browser-head">Tags</div>
-      <div class="tag-chips">
-        {#each tags as t (t.tag)}
-          {#if search.renamingTag === t.tag}
-            <span class="tag-chip renaming">#<input class="rename-input" value={t.tag} use:tagField spellcheck="false" autocomplete="off" aria-label="New tag name"
-              onkeydown={(e) => renameKeys(e, t.tag)} onblur={(e) => finishRename(t.tag, e.currentTarget.value)} /></span>
-          {:else}
-            <button class="tag-chip" class:on={terms.positive.has('#' + t.tag.toLowerCase())} class:neg={terms.negative.has('#' + t.tag.toLowerCase())}
-              title="Notes tagged #{t.tag} — right-click to rename
-{HOW}" onclick={pick('#' + t.tag)}
-              oncontextmenu={(e) => {
-                e.preventDefault()
-                ontagmenu?.(t.tag, e)
-              }}>#{t.tag}<span>{t.count}</span></button>
-          {/if}
-        {/each}
-      </div>
+    {/if}
     </div>
   {/if}
 

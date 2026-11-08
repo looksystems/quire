@@ -1427,9 +1427,17 @@ body.ql-preview .markdown-body {
   filter: brightness(0.94);
   text-decoration: underline;
 }
+.search-browse {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.search-browse.split {
+  max-height: 45%;
+  border-bottom: 1px solid var(--border);
+}
 .tag-browser {
   padding: 4px 12px 10px;
-  overflow-y: auto;
 }
 .tag-browser-head {
   margin: 6px 2px 6px;
