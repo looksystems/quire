@@ -11,7 +11,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "test:e2e": "bddgen && playwright test",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:test": "tauri build --debug --bundles app --config src-tauri/tauri.test.conf.json"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

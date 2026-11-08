@@ -1,0 +1,11 @@
+{
+  "identifier": "uk.ltd.looksystems.quire.dev",
+  "productName": "Quire Dev",
+  "bundle": {
+    "macOS": {
+      "files": {
+        "PlugIns/QuirePreview.appex": null
+      }
+    }
+  }
+}
