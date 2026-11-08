@@ -71,11 +71,11 @@ An **Attested Computation** is a concept holding a sanctioned way to compute a v
 
 Quire shows a panel under a computation's card:
 
-- **Runtime** (BigQuery, dbt, …) and a box for each **parameter**. **Copy with Values** copies the query with your values filled in (`@month` becomes `DATE '2026-03-01'`), ready to paste into a console.
+- **Runtime** (BigQuery, dbt, …) and a box for each **parameter** (dates as `YYYY-MM-DD`). **Copy with Values** copies the query with your values filled in (`@month` becomes `DATE '2026-03-01'`), ready to paste into a console. Parameters can be written `@name` (BigQuery), `:name` (most SQL drivers) or `{{ name }}` / `{{ var('name') }}` (dbt and other templates).
 - **Run with** and **Checked by**: links to the executor and attester, and the fields a run returns.
-- **Check a receipt:** paste the JSON receipt a run returned, and optionally the value you were shown. Quire checks the receipt has every field, that the SQL that ran is this computation (ignoring comments, spacing and keyword case) and that the value matches the receipt's result — then says **The receipt checks out** or **Don't trust this result**, with the reasons. Parameter values aren't checked; the runner is trusted to bind them.
+- **Check a receipt:** paste the JSON receipt a run returned, and optionally the value you were shown. Quire checks the receipt has every field, that the SQL that ran is this computation (ignoring comments, spacing and keyword case) and that the value matches the receipt's result — then says **The receipt checks out** or **Don't trust this result**, with the reasons. With the parameters filled in above, it also accepts SQL that ran with those values written in, and compares any `parameters` the receipt reports with yours.
 
-Filling in parameters understands BigQuery-style `@name` parameters. Quire never runs the query itself.
+Quire never runs the query itself.
 
 ## Keeping a bundle healthy
 

@@ -2,7 +2,7 @@
 
 Quire is a quiet place to read Markdown on the Mac: open a note or a folder of notes and it reads like a well-set page, with links you can follow, search across everything, and an editor when you want to change something. It understands Obsidian-style notes (wikilinks, embeds, callouts, tags) and [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format) bundles.
 
-This guide is itself a folder of Markdown — open `docs/guide` in Quire to read it there.
+This guide is itself a folder of Markdown. Help › Quire User Guide opens it in Quire.
 
 ## Contents
 

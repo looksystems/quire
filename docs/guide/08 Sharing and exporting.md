@@ -19,6 +19,7 @@
 To ask an AI assistant about your notes, give it the notes. Quire copies them as one document, ready to paste:
 
 - **Edit › Copy Note and Linked Notes as Context:** the note you're reading, plus every note it links to.
+- **Edit › Copy Note and Related Notes as Context:** the same, plus every note that links to it.
 - **Edit › Copy Bundle as Context:** every note in the OKF bundle (or the open folder), its `index.md` first.
 - **Right-click a note or folder** in the sidebar for the same, for that note or folder.
 
@@ -38,7 +39,7 @@ Here are 2 notes from the OKF bundle “kb”: “Churn Rate” and the note it 
 </documents>
 ```
 
-Each note carries its path, from the bundle's top, so the assistant can follow `/`-links between them. The message afterwards gives a rough size in tokens, and mentions any note copied as last saved because it has unsaved changes.
+Each note carries its path, from the bundle's top, so the assistant can follow `/`-links between them. The message afterwards gives a rough size in tokens, and mentions any note copied as last saved because it has unsaved changes. Anything over about 100,000 tokens — more than many chats take at once — asks before copying.
 
 ---
 

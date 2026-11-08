@@ -10,6 +10,8 @@ View › Show Problems (⇧⌘M) — or the ⚠ count in the sidebar's status ba
 | --- | --- |
 | **A link that leads nowhere** — a note, image or file that doesn't exist | **Link to “…”** when exactly one note has that name or title; **Create “….md”** for a note that isn't written yet |
 | **A link with the wrong path** — a Markdown link Quire only follows because it finds the note by name; GitHub and other apps won't | **Link to “…”**, fixing the path |
+| **A link to a heading that isn't there** — `[x](note.md#setup)` or `[[Note#Setup]]` when the note has no such heading | **Link to #…** when one heading is clearly the one meant |
+| **A note nothing links to** (only with Settings › Editing › List notes nothing links to in Problems; index, log and README files are left out) | — |
 
 **In OKF bundles:**
 
@@ -20,7 +22,7 @@ View › Show Problems (⇧⌘M) — or the ⚠ count in the sidebar's status ba
 | **A source never cited** — a `sources` entry no `[^id]` refers to | — (opens the line) |
 | **A citation without a source** — `[^id]` with neither a source nor a footnote | — |
 | **An index.md that doesn't list everything** in its folder | **Update index.md…**, after showing the changes |
-| **A computation that doesn't add up** — no runtime or no query; an `@parameter` used but not declared, or declared but unused; an executor, attester or computation file that doesn't exist | — |
+| **A computation that doesn't add up** — no runtime or no query; a parameter used but not declared, or declared but unused; an executor, attester or computation file that doesn't exist | — |
 | **A folder without an index.md** (only with Settings › Editing › List bundle folders without an index.md in Problems) | **Create index.md…** |
 
 The index groups also have **Update All…**, which updates every index file in the bundle after one preview.
@@ -29,7 +31,8 @@ The index groups also have **Update All…**, which updates every index file in 
 
 - Every fix can be undone with ⌘Z.
 - A note with unsaved changes isn't changed — save it first.
-- Checks read the saved version of each note.
+- Notes open with unsaved edits are checked as they are on screen, a moment after you stop typing.
+- **Search for `has:problems`** to list every note with something to fix (and `no:problems` for the rest), combined with any other filter — `type:Metric has:problems`.
 - Stale concepts are fixed one at a time on purpose: marking something verified says you've checked it.
 
 ---

@@ -38,7 +38,7 @@ When it finds several (a bundle inside a repository, say), the banner offers eac
 
 Your answer is remembered for that folder, and once you've opened a bundle or repository, anything inside it opens it directly. Settings › Windows › Open the whole bundle or repository chooses Offer, Always or Never, and lists the remembered folders so you can forget them one by one or all at once.
 
-**Inside an OKF bundle, the bundle works even if you keep the smaller folder.** The sidebar, Find in Files, filters and Problems stay on the folder you opened, but links (including `/`-links from the bundle's top), backlinks, Add Log Entry and index files work across the whole bundle.
+**Inside an OKF bundle, the bundle works even if you keep the smaller folder.** The sidebar, Quick Open, Find in Files, filters, the graph and Problems stay on the folder you opened, but links (including `/`-links from the bundle's top), backlinks, Add Log Entry and index files work across the whole bundle.
 
 ## Tabs, windows and getting back to where you were
 
@@ -52,7 +52,11 @@ View › Appearance chooses System, Light or Dark; ⇧⌘D toggles. The sun/moon
 
 ## Updates
 
-Quire checks for updates once a day (Settings › Updates), or on demand with Quire › Check for Updates….
+Quire checks for updates once a day (Settings › Updates), or on demand with Quire › Check for Updates…. If it can't, it says why — no connection, or no published releases to look at.
+
+## Help
+
+Help › Quire User Guide opens this guide in Quire.
 
 ---
 

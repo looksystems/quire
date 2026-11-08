@@ -25,6 +25,7 @@ Quire › Settings… (⌘,), the gear in the sidebar's status bar, or the gear 
 - **Insert links as:** Automatic (Markdown links in OKF bundles, wikilinks elsewhere), Wikilinks or Markdown — for link completion and notes dragged into the editor.
 - **Your OKF name:** how you're recorded in `generated` and `verified` (as `human:name`); defaults to your account name.
 - **List bundle folders without an index.md in Problems:** off by default, since bundles needn't have an index in every folder.
+- **List notes nothing links to in Problems:** off by default.
 
 ## Links
 
