@@ -6,7 +6,8 @@
 <script lang="ts">
   import { titles } from '../titles.svelte'
   import { onMount, tick } from 'svelte'
-  import Viewer, { type LinkAction } from './Viewer.svelte'
+  import Viewer from './Viewer.svelte'
+  import type { LinkAction } from '../links'
   import { fetchLinkPreview, type LinkPreview } from '../api'
   import { displayName } from '../paths'
   import type { OpenWhere } from '../pane.svelte'

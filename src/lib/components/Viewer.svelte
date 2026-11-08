@@ -10,13 +10,7 @@
   import type { OutlineItem } from '../pane.svelte'
   import Lightbox, { type LightboxItem } from './Lightbox.svelte'
   import { settings } from '../settings.svelte'
-
-  export type LinkAction =
-    | { kind: 'doc'; path: string; anchor?: string; newTab: boolean; split: boolean }
-    | { kind: 'local'; target: string; anchor?: string; newTab: boolean; split: boolean }
-    | { kind: 'external'; url: string }
-    | { kind: 'anchor'; anchor: string }
-    | { kind: 'unresolved'; name: string }
+  import type { LinkAction } from '../links'
 
   interface Props {
     zoom: number
