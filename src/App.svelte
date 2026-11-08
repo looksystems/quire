@@ -1260,11 +1260,13 @@
     if (label) await view().revealText(label, m.text, 0, m.line)
   }
 
+  /** A #tag, or a filter query from a concept card's pill (`trust:human-reviewed`), in Find in Files. */
   function showTag(tag: string) {
     if (!root) return
     sidebarVisible = true
     sidebarMode = 'search'
-    search.searchTag(tag)
+    if (tag.includes(':')) search.searchQuery(tag)
+    else search.searchTag(tag)
   }
 
   // ---------- command palette ----------

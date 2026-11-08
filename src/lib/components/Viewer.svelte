@@ -34,7 +34,7 @@
     onprogress?: (p: number) => void
     /** Space over a link (or on a focused link): open it in Quick Look. */
     onquicklook?: (a: LinkAction) => void
-    /** A #tag was clicked. */
+    /** A #tag was clicked (the tag), or a concept card's pill (a search query like `type:Metric`). */
     ontag?: (tag: string) => void
     /** Shown after the note, inside the scroll area (backlinks). Not part of the document. */
     footer?: Snippet
@@ -661,6 +661,13 @@
   }
 
   function onclick(e: MouseEvent) {
+    // A concept card's pill: search for what it shows (`trust:human-reviewed`…).
+    const queryEl = (e.target as Element).closest<HTMLElement>('[data-query]')
+    if (queryEl && ontag && content.contains(queryEl) && queryEl.dataset.query) {
+      e.preventDefault()
+      ontag(queryEl.dataset.query)
+      return
+    }
     const tagEl = (e.target as Element).closest('.tag')
     if (tagEl && ontag && content.contains(tagEl)) {
       const tag = (tagEl as HTMLElement).dataset.tag ?? tagEl.textContent?.replace(/^#/, '').trim()

@@ -1421,6 +1421,30 @@ body.ql-preview .markdown-body {
   color: #cf222e;
   background: color-mix(in srgb, #cf222e 11%, transparent);
 }
+.tag-chip.status-chip:is([data-status='stable'], [data-status='fresh']) {
+  color: var(--fg-muted);
+}
+.tag-chip.status-chip[data-status='human'] {
+  color: #1a7f37;
+  background: color-mix(in srgb, #1a7f37 12%, transparent);
+}
+.tag-chip.status-chip[data-status='machine'] {
+  color: #0969da;
+  background: color-mix(in srgb, #0969da 11%, transparent);
+}
+.tag-chip.status-chip:is([data-status='unverified'], [data-status='none']) {
+  color: var(--fg-muted);
+  background: var(--inline-code-bg, var(--hover));
+}
+.search-help {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fg-faint);
+}
+.search-help code {
+  font-size: 10.5px;
+}
 .tag-chip.status-chip[data-status='stale'] {
   color: #bc4c00;
   background: color-mix(in srgb, #bc4c00 11%, transparent);

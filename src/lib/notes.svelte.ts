@@ -1,6 +1,7 @@
-import { scanNotes, type FileMatches, type Mention, type SearchResult } from './api'
+import { scanNotes, type FileMatches, type LineMatch, type Mention, type SearchResult } from './api'
 import { dirname, extname, isUnder, join } from './paths'
-import { isIndex, isStale, noteInfo, parseFront, titleOf, type NoteInfo } from './okf'
+import { actorName, isIndex, isStale, noteInfo, parseFront, titleOf, trustTier, type NoteInfo } from './okf'
+import type { Filter } from './query'
 import type { FileIndexState } from './workspace.svelte'
 
 export interface Backlink {
@@ -17,6 +18,23 @@ export interface GraphData {
   tagged: [string, string][]
   /** Display names for tag keys. */
   tagNames: Map<string, string>
+}
+
+export interface Lifecycle {
+  stable: number
+  draft: number
+  deprecated: number
+  /** Other status values. */
+  other: number
+  /** Concepts without a `status` (they count as stable). */
+  noStatus: number
+  stale: number
+  /** Has a stale_after that hasn't passed. */
+  fresh: number
+  human: number
+  machine: number
+  unverified: number
+  concepts: number
 }
 
 export interface TagCount {
@@ -37,6 +55,10 @@ export class NoteIndexState {
   /** Folders with an index.md, and those whose index.md declares `okf_version`. */
   #indexDirs = new Set<string>()
   #declared = new Set<string>()
+  /** Front-matter lines per note (line 2 onwards), to point search results at a key. */
+  #front = new Map<string, string[]>()
+  /** Lower-case tags per note. */
+  #noteTags = new Map<string, Set<string>>()
   /** isOkf answers per bundle (cleared on rebuild). */
   #okfCache = new Map<string, boolean>()
   #timer = 0
@@ -68,7 +90,9 @@ export class NoteIndexState {
     const info = new Map<string, NoteInfo>()
     const indexDirs = new Set<string>()
     const declared = new Set<string>()
+    const front = new Map<string, string[]>()
     for (const note of metas) {
+      if (note.front) front.set(note.path, note.front.split('\n'))
       const data = note.front ? parseFront(note.front) : null
       if (data) info.set(note.path, noteInfo(data))
       if (isIndex(note.path)) {
@@ -77,6 +101,7 @@ export class NoteIndexState {
       }
     }
     this.#info = info
+    this.#front = front
     this.#okfCache = new Map()
     this.#notes = metas.map((m) => m.path)
     this.#indexDirs = indexDirs
@@ -98,6 +123,9 @@ export class NoteIndexState {
         tags.set(key, list)
       }
     }
+    const noteTags = new Map<string, Set<string>>()
+    for (const [key, list] of tags) for (const { path } of list) (noteTags.get(path) ?? noteTags.set(path, new Set()).get(path)!).add(key)
+    this.#noteTags = noteTags
     this.#backlinks = backlinks
     this.#tags = tags
     this.#notes = metas.map((m) => m.path)
@@ -159,51 +187,117 @@ export class NoteIndexState {
     return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type))
   }
 
-  /** How many concepts are drafts, deprecated, or past their stale_after. */
-  lifecycle(): { draft: number; deprecated: number; stale: number } {
+  /** Counts for the search panel's Status and Trust chips (concepts only: notes with a `type`). */
+  lifecycle(): Lifecycle {
     void this.version
     const now = Date.now()
-    let draft = 0
-    let deprecated = 0
-    let stale = 0
+    const c: Lifecycle = { stable: 0, draft: 0, deprecated: 0, other: 0, noStatus: 0, stale: 0, fresh: 0, human: 0, machine: 0, unverified: 0, concepts: 0 }
     for (const i of this.#info.values()) {
-      if (i.status === 'draft') draft++
-      else if (i.status === 'deprecated') deprecated++
-      if (isStale(i, now)) stale++
+      if (!i.type) continue
+      c.concepts++
+      const st = i.status ?? 'stable'
+      if (st === 'stable' || st === 'draft' || st === 'deprecated') c[st]++
+      else c.other++
+      if (!i.status) c.noStatus++
+      if (isStale(i, now)) c.stale++
+      else if (i.staleAfter) c.fresh++
+      const tier = trustTier(i)
+      c[tier === 'human-reviewed' ? 'human' : tier === 'machine-confirmed' ? 'machine' : 'unverified']++
     }
-    return { draft, deprecated, stale }
+    return c
   }
 
-  /** Notes whose front matter matches, shaped like Find in Files results (the matching line shown). */
-  fieldResult(match: (info: NoteInfo) => boolean, key: string): SearchResult {
+  /** Does a note pass one filter? */
+  #passes(path: string, f: Filter, now: number): boolean {
+    const i = this.#info.get(path)
+    const v = f.value.toLowerCase()
+    let ok: boolean
+    switch (f.key) {
+      case 'tag': {
+        const tags = this.#noteTags.get(path)
+        ok = !!tags && [...tags].some((t) => t === v || t.startsWith(v + '/'))
+        break
+      }
+      case 'type':
+        ok = i?.type?.toLowerCase() === v
+        break
+      case 'status':
+        // Absent means stable (OKF §5.4); `status:none` finds the ones that don't say.
+        ok = v === 'none' ? !!i?.type && !i.status : (i?.status ?? (i?.type ? 'stable' : '')) === v
+        break
+      case 'trust':
+        ok = !!i?.type && trustTier(i) === v
+        break
+      case 'is':
+        ok =
+          v === 'stale' ? !!i && isStale(i, now)
+          : v === 'fresh' ? !!i?.staleAfter && !isStale(i, now)
+          : v === 'concept' ? !!i?.type
+          : v === 'verified' ? !!i?.type && trustTier(i) !== 'unverified'
+          : v === 'unverified' ? !!i?.type && trustTier(i) === 'unverified'
+          : (i?.status ?? (i?.type ? 'stable' : '')) === v
+        break
+      case 'by': {
+        const who = [i?.generated?.by, ...(i?.verified.map((a) => a.by) ?? []), ...(i?.sources.map((s) => s.author) ?? [])].filter((x): x is string => !!x)
+        ok = who.some((w) => w.toLowerCase() === v || actorName(w).toLowerCase().includes(v.replace(/^(human|process):/, '')))
+        break
+      }
+      case 'has':
+      case 'no': {
+        const val = i?.data[f.value]
+        const has = val !== undefined && val !== null && val !== '' && !(Array.isArray(val) && !val.length)
+        // `no:` means front matter without it (notes with none at all, like index.md, aren't "missing" fields).
+        ok = f.key === 'has' ? has : !!i && !has
+        break
+      }
+    }
+    return f.not ? !ok : ok
+  }
+
+  /** The front-matter line holding `key`, as a search match. */
+  #keyMatch(path: string, key: string): LineMatch | null {
+    const lines = this.#front.get(path)
+    const n = lines?.findIndex((l) => new RegExp(`^${key}\\s*:`).test(l)) ?? -1
+    if (!lines || n < 0) return null
+    let text = lines[n].trim()
+    // A block value (`verified:` then `  - { by… }`): show its first entry on the same line.
+    if (/:\s*$/.test(text) && lines[n + 1] && /^\s/.test(lines[n + 1])) text += ' ' + lines[n + 1].trim()
+    return { line: n + 2, text, ranges: [[0, Math.min(text.length, key.length)]] }
+  }
+
+  /** Notes passing every filter, shaped like Find in Files results (the lines that matched). */
+  filterResult(filters: Filter[]): SearchResult {
     void this.version
+    const now = Date.now()
     const files: FileMatches[] = []
-    for (const [path, info] of this.#info) {
-      if (!match(info)) continue
-      const value = info.data[key]
-      const text = `${key}: ${value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)}`
-      files.push({ path, matches: [{ line: 1, text, ranges: [[key.length + 2, text.length]] }], total: 1 })
+    for (const path of this.#notes) {
+      if (!filters.every((f) => this.#passes(path, f, now))) continue
+      const matches: LineMatch[] = []
+      for (const f of filters) {
+        if (f.not) continue
+        if (f.key === 'tag') {
+          const v = f.value.toLowerCase()
+          for (const [key, list] of this.#tags) {
+            if (key !== v && !key.startsWith(v + '/')) continue
+            for (const { path: p, mention } of list) if (p === path) matches.push({ line: mention.line, text: mention.text, ranges: [[mention.start, mention.end]] })
+          }
+          continue
+        }
+        const key =
+          f.key === 'trust' || (f.key === 'is' && /verified/.test(f.value)) ? 'verified'
+          : f.key === 'by' ? (this.#keyMatch(path, 'verified') && this.#info.get(path)?.verified.some((a) => a.by.toLowerCase().includes(f.value.toLowerCase())) ? 'verified' : 'generated')
+          : f.key === 'is' && /stale|fresh/.test(f.value) ? 'stale_after'
+          : f.key === 'is' ? 'status'
+          : f.key === 'has' || f.key === 'no' ? f.value
+          : f.key
+        const m = this.#keyMatch(path, key) ?? (f.key === 'trust' || f.key === 'is' || f.key === 'status' ? this.#keyMatch(path, 'type') : null)
+        if (m && !matches.some((x) => x.line === m.line)) matches.push(m)
+      }
+      matches.sort((a, b) => a.line - b.line)
+      files.push({ path, matches, total: matches.length })
     }
     files.sort((a, b) => a.path.localeCompare(b.path))
-    return { files, total: files.length, truncated: false, searched: this.#notes.length }
-  }
-
-  /** Notes of an OKF type (case-insensitive). */
-  typeResult(type: string): SearchResult {
-    const t = type.toLowerCase()
-    return this.fieldResult((i) => i.type?.toLowerCase() === t, 'type')
-  }
-
-  /** Notes with a status (an absent status means stable, spec §5.4). */
-  statusResult(status: string): SearchResult {
-    const s = status.toLowerCase()
-    return this.fieldResult((i) => (i.status ?? (i.type ? 'stable' : '')) === s, 'status')
-  }
-
-  /** Notes past their `stale_after`. */
-  staleResult(): SearchResult {
-    const now = Date.now()
-    return this.fieldResult((i) => isStale(i, now), 'stale_after')
+    return { files, total: files.reduce((n, f) => n + f.total, 0), truncated: false, searched: this.#notes.length }
   }
 
   backlinksFor(path: string | null): Backlink[] {

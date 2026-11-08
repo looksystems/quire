@@ -3,7 +3,8 @@
   import { tick } from 'svelte'
   import type { LineMatch } from '../api'
   import type { SearchState } from '../search.svelte'
-  import type { TagCount } from '../notes.svelte'
+  import type { Lifecycle, TagCount } from '../notes.svelte'
+  import { describeFilters, filterQuery } from '../query'
   import { displayName, relative } from '../paths'
 
   interface Props {
@@ -19,7 +20,7 @@
     onrenametag?: (from: string, to: string) => void
     /** OKF concept types and lifecycle counts (shown with the tags). */
     types?: { type: string; count: number }[]
-    lifecycle?: { draft: number; deprecated: number; stale: number }
+    lifecycle?: Lifecycle
   }
   let { search, root, onopen, tags = [], ontagmenu, onrenametag, types = [], lifecycle }: Props = $props()
 
@@ -78,11 +79,11 @@
       const n = r.files.length
       return n ? `${n} ${n === 1 ? 'note' : 'notes'} tagged #${search.tag}` : `No notes tagged #${search.tag}`
     }
-    const f = search.field
+    const f = search.filters
     if (f) {
       const n = r.files.length
-      const what = f.key === 'type' ? `of type ${f.value}` : f.key === 'status' ? `with status ${f.value}` : 'past their stale_after date'
-      return n ? `${n} ${n === 1 ? 'note' : 'notes'} ${what}` : `No notes ${what}`
+      const what = describeFilters(f)
+      return n ? `${n} ${n === 1 ? 'note' : 'notes'}: ${what}` : `No notes: ${what}`
     }
     if (!r.total) return `No results in ${r.searched.toLocaleString()} files`
     const files = r.files.length
@@ -147,24 +148,38 @@
     </div>
   {/if}
 
-  {#if !search.query.trim() && (types.length || (lifecycle && lifecycle.draft + lifecycle.deprecated + lifecycle.stale))}
+  {#if !search.query.trim() && lifecycle?.concepts}
+    {@const c = lifecycle}
+    {#snippet chip(query: string, label: string, n: number, kind: string, title = '')}
+      {#if n}<button class="tag-chip status-chip" data-status={kind} title={title || query} onclick={() => search.searchQuery(query)}>{label}<span>{n}</span></button>{/if}
+    {/snippet}
     <div class="tag-browser">
       {#if types.length}
         <div class="tag-browser-head">Types</div>
         <div class="tag-chips">
           {#each types as t (t.type)}
-            <button class="tag-chip type-chip" title="Notes of type {t.type}" onclick={() => search.searchField('type', t.type)}>{t.type}<span>{t.count}</span></button>
+            <button class="tag-chip type-chip" title={filterQuery('type', t.type)} onclick={() => search.searchQuery(filterQuery('type', t.type))}>{t.type}<span>{t.count}</span></button>
           {/each}
         </div>
       {/if}
-      {#if lifecycle && lifecycle.draft + lifecycle.deprecated + lifecycle.stale}
-        <div class="tag-browser-head">Status</div>
-        <div class="tag-chips">
-          {#if lifecycle.draft}<button class="tag-chip status-chip" data-status="draft" onclick={() => search.searchField('status', 'draft')}>Draft<span>{lifecycle.draft}</span></button>{/if}
-          {#if lifecycle.deprecated}<button class="tag-chip status-chip" data-status="deprecated" onclick={() => search.searchField('status', 'deprecated')}>Deprecated<span>{lifecycle.deprecated}</span></button>{/if}
-          {#if lifecycle.stale}<button class="tag-chip status-chip" data-status="stale" title="Past their stale_after date" onclick={() => search.searchField('is', 'stale')}>Stale<span>{lifecycle.stale}</span></button>{/if}
-        </div>
-      {/if}
+      <div class="tag-browser-head">Status</div>
+      <div class="tag-chips">
+        {@render chip('status:stable', 'Stable', c.stable, 'stable', 'status:stable (including concepts that don’t say)')}
+        {@render chip('status:draft', 'Draft', c.draft, 'draft')}
+        {@render chip('status:deprecated', 'Deprecated', c.deprecated, 'deprecated')}
+        {@render chip('status:none', 'No status', c.noStatus, 'none', 'status:none — concepts without a status (they count as stable)')}
+        {@render chip('is:stale', 'Stale', c.stale, 'stale', 'is:stale — past their stale_after date')}
+        {@render chip('is:fresh', 'Fresh', c.fresh, 'fresh', 'is:fresh — stale_after still ahead')}
+      </div>
+      <div class="tag-browser-head">Trust</div>
+      <div class="tag-chips">
+        {@render chip('trust:human-reviewed', 'Human-reviewed', c.human, 'human', 'trust:human-reviewed — verified by a human: actor')}
+        {@render chip('trust:machine-confirmed', 'Machine-confirmed', c.machine, 'machine', 'trust:machine-confirmed — verified by processes or agents only')}
+        {@render chip('trust:unverified', 'Unverified', c.unverified, 'unverified', 'trust:unverified — no verified entries')}
+      </div>
+      <p class="search-help">
+        Combine filters: <code>type:Metric status:draft</code>, <code>trust:unverified -status:deprecated</code>, <code>by:maya</code>, <code>has:resource</code>, <code>no:description</code>, <code>#tag</code>.
+      </p>
     </div>
   {/if}
 

@@ -2,7 +2,7 @@
   import { titles } from '../titles.svelte'
   import type { Entry, LineMatch } from '../api'
   import type { SearchState } from '../search.svelte'
-  import type { TagCount } from '../notes.svelte'
+  import type { Lifecycle, TagCount } from '../notes.svelte'
   import SearchPanel from './SearchPanel.svelte'
   import type { FileIndexState, TreeState } from '../workspace.svelte'
   import { basename, displayName, relative } from '../paths'
@@ -31,7 +31,7 @@
     search: SearchState
     tags: TagCount[]
     types?: { type: string; count: number }[]
-    lifecycle?: { draft: number; deprecated: number; stale: number }
+    lifecycle?: Lifecycle
     onsearchopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
     ontagmenu?: (tag: string, e: MouseEvent) => void
     onrenametag?: (from: string, to: string) => void

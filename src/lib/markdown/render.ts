@@ -369,16 +369,20 @@ function renderCard(i: NoteInfo, path: string): string {
   const tier = trustTier(i)
   const stale = isStale(i, now)
   const status = i.status ?? 'stable'
+  // Each pill finds the concepts sharing it (clicking runs that search).
+  const q = (query: string) => `data-query="${esc(query)}" title="Find: ${esc(query)}"`
+  const quoted = (v: string) => (/\s/.test(v) ? `"${v}"` : v)
   const badges = [
-    `<span class="okf-badge okf-type">${esc(i.type!)}</span>`,
-    status !== 'stable' ? `<span class="okf-badge okf-status" data-status="${esc(status)}">${esc(status[0].toUpperCase() + status.slice(1))}</span>` : '',
-    `<span class="okf-badge okf-trust" data-trust="${tier}">${TRUST_LABEL[tier]}</span>`,
-    stale ? `<span class="okf-badge okf-stale">Stale</span>` : '',
+    `<span class="okf-badge okf-type" ${q('type:' + quoted(i.type!))}>${esc(i.type!)}</span>`,
+    status !== 'stable' ? `<span class="okf-badge okf-status" data-status="${esc(status)}" ${q('status:' + quoted(status))}>${esc(status[0].toUpperCase() + status.slice(1))}</span>` : '',
+    `<span class="okf-badge okf-trust" data-trust="${tier}" ${q('trust:' + tier)}>${TRUST_LABEL[tier]}</span>`,
+    stale ? `<span class="okf-badge okf-stale" ${q('is:stale')}>Stale</span>` : '',
   ].join('')
+  const who = (by: string) => `<span class="okf-who" ${q('by:' + quoted(by))}>${esc(actorName(by))}</span>`
   const last = lastVerified(i)
   const facts: string[] = []
-  if (last) facts.push(`Verified by ${esc(actorName(last.by))}${last.at ? ` <time datetime="${esc(last.at)}" title="${esc(last.at)}">${esc(relativeDate(last.at, now))}</time>` : ''}`)
-  if (i.generated) facts.push(`Written by ${esc(actorName(i.generated.by))}${i.generated.at ? ` <time datetime="${esc(i.generated.at)}" title="${esc(i.generated.at)}">${esc(shortDate(i.generated.at))}</time>` : ''}`)
+  if (last) facts.push(`Verified by ${who(last.by)}${last.at ? ` <time datetime="${esc(last.at)}" title="${esc(last.at)}">${esc(relativeDate(last.at, now))}</time>` : ''}`)
+  if (i.generated) facts.push(`Written by ${who(i.generated.by)}${i.generated.at ? ` <time datetime="${esc(i.generated.at)}" title="${esc(i.generated.at)}">${esc(shortDate(i.generated.at))}</time>` : ''}`)
   if (i.staleAfter) facts.push(stale ? `<span class="okf-stale-text">Stale since ${esc(shortDate(i.staleAfter))}</span>` : `Fresh until ${esc(shortDate(i.staleAfter))}`)
   if (i.sources.length) facts.push(`${i.sources.length} ${i.sources.length === 1 ? 'source' : 'sources'}`)
   let resource = ''
