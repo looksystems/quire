@@ -2,6 +2,7 @@
   import { tick } from 'svelte'
   import type { LineMatch } from '../api'
   import type { SearchState } from '../search.svelte'
+  import type { TagCount } from '../notes.svelte'
   import { displayName, relative } from '../paths'
 
   interface Props {
@@ -9,8 +10,10 @@
     root: string | null
     /** `nth` = index of this match among the file's matches (for jumping to the right one). */
     onopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
+    /** All tags in the folder (shown while the search box is empty). */
+    tags?: TagCount[]
   }
-  let { search, root, onopen }: Props = $props()
+  let { search, root, onopen, tags = [] }: Props = $props()
 
   let input: HTMLInputElement | undefined = $state()
 
@@ -38,6 +41,10 @@
   const summary = $derived.by(() => {
     const r = search.result
     if (!r) return ''
+    if (search.tag) {
+      const n = r.files.length
+      return n ? `${n} ${n === 1 ? 'note' : 'notes'} tagged #${search.tag}` : `No notes tagged #${search.tag}`
+    }
     if (!r.total) return `No results in ${r.searched.toLocaleString()} files`
     const files = r.files.length
     return `${r.total.toLocaleString()} ${r.total === 1 ? 'result' : 'results'} in ${files} ${files === 1 ? 'file' : 'files'}${r.truncated ? ' (showing the first)' : ''}`
@@ -67,7 +74,7 @@
     <input
       bind:this={input}
       type="search"
-      placeholder="Search in files"
+      placeholder="Search in files, or #tag"
       bind:value={search.query}
       oninput={() => search.schedule()}
       onkeydown={keydown}
@@ -88,6 +95,17 @@
     <div class="search-status">Searching…</div>
   {:else if summary}
     <div class="search-status" class:dim={search.loading}>{summary}</div>
+  {/if}
+
+  {#if !search.query.trim() && tags.length}
+    <div class="tag-browser">
+      <div class="tag-browser-head">Tags</div>
+      <div class="tag-chips">
+        {#each tags as t (t.tag)}
+          <button class="tag-chip" title="Notes tagged #{t.tag}" onclick={() => search.searchTag(t.tag)}>#{t.tag}<span>{t.count}</span></button>
+        {/each}
+      </div>
+    </div>
   {/if}
 
   <div class="search-results" role="tree">

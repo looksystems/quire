@@ -1,13 +1,18 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { Menu } from '@tauri-apps/api/menu'
   import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
+  import { message } from '@tauri-apps/plugin-dialog'
   import Viewer, { type LinkAction } from './Viewer.svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
-  import { fileModified, openLocal, pathKind, quickLookFile, readText } from '../api'
+  import { fileModified, openLocal, pathKind, quickLookFile, readText, writeTextFile } from '../api'
+  import SourceEditor from './SourceEditor.svelte'
   import QuickLook, { type QuickLookTarget } from './QuickLook.svelte'
+  import type { Backlink, NoteIndexState } from '../notes.svelte'
+  import GraphView from './GraphView.svelte'
+  import type { Mention } from '../api'
   import { settings } from '../settings.svelte'
-  import { renderMarkdown, renderSource, type RenderEnv } from '../markdown/render'
+  import { renderMarkdown, type RenderEnv } from '../markdown/render'
   import type { FileIndexState } from '../workspace.svelte'
   import { lastScroll, type OpenWhere, type PaneState } from '../pane.svelte'
   import { basename, displayName, dirname, extname, isImage, isMarkdown, join, relative } from '../paths'
@@ -25,6 +30,14 @@
     trailing?: Snippet
     /** Extra controls at the end of the status bar (theme button). */
     status?: Snippet
+    /** Notes linking to this pane's note. */
+    backlinks?: Backlink[]
+    /** Link/tag index (for the graph view). */
+    notes?: NoteIndexState
+    onbacklink?: (from: string, mention: Mention, e: MouseEvent) => void
+    /** The note was edited in this pane (unsaved text, for live previews elsewhere). */
+    onedit?: (path: string, text: string) => void
+    ontag?: (tag: string) => void
     onfocus: () => void
     onopen: (path: string, where: OpenWhere, anchor?: string) => void
     onloaded: (path: string) => void
@@ -32,10 +45,11 @@
     onclose: () => void
   }
 
-  let { pane, root, index, zoom, readable, active, multiple, leading, trailing, status, onfocus, onopen, onloaded, onsplit, onclose }: Props =
+  let { pane, root, index, zoom, readable, active, multiple, leading, trailing, status, backlinks = [], notes, onbacklink, onedit, ontag, onfocus, onopen, onloaded, onsplit, onclose }: Props =
     $props()
 
   let viewer: Viewer
+  let editor: SourceEditor | undefined = $state()
 
   const crumbs = $derived(pane.file ? relative(root, pane.file).split('/') : [])
 
@@ -47,13 +61,14 @@
 
   export async function load(path: string, opts: { anchor?: string; scrollTop?: number; push?: boolean } = {}) {
     const push = opts.push ?? true
+    if (path !== pane.file && !(await confirmLeave())) return
     pane.loading = true
     // Coming back to a note returns to where you left it.
     if (pane.file) lastScroll.set(pane.file, viewer.getScroll())
     const scrollTop = opts.scrollTop ?? (opts.anchor || path === pane.file ? undefined : lastScroll.get(path))
     try {
       const text = await readText(path)
-      const html = pane.source ? await renderSource(text) : await renderMarkdown(text, env(path))
+      const html = await renderMarkdown(text, env(path))
       if (push) {
         const cur = pane.history[pane.historyIndex]
         if (cur) cur.scroll = viewer.getScroll()
@@ -63,9 +78,19 @@
           pane.historyIndex = pane.history.length - 1
         }
       }
+      const same = path === pane.file
       pane.file = path
       pane.error = null
-      await viewer.show(html, { anchor: opts.anchor, scrollTop, path })
+      if (!same) editorText = null
+      if (pane.source && editorText === null) startEditing(text)
+      else if (editorText !== null && !pane.dirty) {
+        savedText = latestText = text
+        editor?.setText(text)
+      }
+      // A note with unsaved edits previews them, not what's on disk.
+      const preview = editorText !== null && pane.dirty ? await renderMarkdown(latestText, env(path)) : html
+      shownText = editorText !== null && pane.dirty ? latestText : text
+      await viewer.show(preview, { anchor: opts.anchor, scrollTop: pane.source ? 0 : scrollTop, path })
       void fileModified(path).then((t) => (modified = t))
       onloaded(path)
     } catch (e) {
@@ -76,13 +101,75 @@
     }
   }
 
-  export async function rerender() {
-    if (!pane.file) return
-    if ((await pathKind(pane.file)) === 'missing') {
-      pane.error = `“${basename(pane.file)}” was moved or deleted. Showing the last version.`
+  /** The file changed on disk (or, with `force`, re-render from scratch: View › Reload). */
+  export async function rerender(force = false) {
+    const path = pane.file
+    if (!path) return
+    if (force && !pane.source) {
+      if ((await pathKind(path)) !== 'missing') await load(path, { scrollTop: viewer.getScroll(), push: false })
       return
     }
-    await load(pane.file, { scrollTop: viewer.getScroll(), push: false })
+    if ((await pathKind(path)) === 'missing') {
+      pane.error = `“${basename(path)}” was moved or deleted. Showing the last version.`
+      return
+    }
+    let text: string
+    try {
+      text = await readText(path)
+    } catch (e) {
+      pane.error = String(e)
+      return
+    }
+    if (path !== pane.file) return
+    void fileModified(path).then((t) => (modified = t))
+    if (editorText !== null) {
+      // Our own save coming back, or what we're already showing.
+      if (text === savedText || text === latestText) return
+      if (pane.dirty) {
+        pane.error = `“${basename(path)}” was changed by another app. Your unsaved edits are kept — saving will replace it.`
+        return
+      }
+      savedText = latestText = text
+      editor?.setText(text)
+    }
+    if (text !== shownText) await showText(text)
+  }
+
+  /** Re-render from text (patching only the blocks that changed). */
+  async function showText(text: string) {
+    const path = pane.file
+    if (!path) return
+    shownText = text
+    const html = await renderMarkdown(text, env(path))
+    if (path === pane.file && text === shownText) await viewer.patch(html)
+  }
+
+  // Live preview: renders of edited text, one at a time, always ending on the latest.
+  let liveText: string | null = null
+  let liveBusy = false
+  async function pumpLive() {
+    if (liveBusy) return
+    liveBusy = true
+    try {
+      while (liveText !== null) {
+        const t = liveText
+        liveText = null
+        await showText(t)
+      }
+    } finally {
+      liveBusy = false
+    }
+  }
+
+  /** The note was edited in another pane: follow along. */
+  export function liveUpdate(text: string) {
+    if (editorText !== null) {
+      if (pane.dirty) return
+      savedText = latestText = text
+      editor?.setText(text)
+    }
+    liveText = text
+    void pumpLive()
   }
 
   export function go(delta: number) {
@@ -96,6 +183,9 @@
 
   /** Close the document: the pane becomes empty (history too). */
   export function clear() {
+    clearTimeout(saveTimer)
+    pane.dirty = false
+    editorText = null
     if (pane.file) lastScroll.set(pane.file, viewer.getScroll())
     viewer.clear()
     pane.file = null
@@ -113,17 +203,141 @@
   export async function toggleSource() {
     if (!pane.file) return
     const at = progress
-    pane.source = !pane.source
-    await load(pane.file, { push: false, scrollTop: 0 })
-    viewer.scrollToFraction(at)
+    if (pane.source) {
+      if (settings.current.autoSave) await flushSave()
+      pane.source = false
+      // Unsaved edits stay in the (hidden) editor; the preview shows them.
+      if (!pane.dirty) editorText = null
+      await tick()
+      // Fresh render now that it's visible (diagrams size themselves to the pane).
+      const text = pane.dirty ? latestText : savedText
+      shownText = text
+      await viewer.show(await renderMarkdown(text, env(pane.file)), { path: pane.file })
+      viewer.scrollToFraction(at)
+      void fileModified(pane.file).then((t) => (modified = t))
+    } else {
+      if (editorText === null) startEditing(shownText ?? (await readText(pane.file)))
+      pane.source = true
+      await tick()
+      editor?.scrollToFraction(at)
+      editor?.focus()
+    }
   }
 
+  // ---------- editing ----------
+
+  /** Text the editor started with (it owns the text after that). */
+  let editorText = $state<string | null>(null)
+  let editorKey = $state(0)
+  /** What's on disk as far as we know, and what the rendered view shows. */
+  let savedText = ''
+  let shownText: string | null = null
+  /** The editor's current text. */
+  let latestText = ''
+  let saving = $state(false)
+  let saveTimer = 0
+  const SAVE_DELAY = 500
+
+  function startEditing(text: string) {
+    savedText = latestText = text
+    pane.dirty = false
+    editorText = text
+    editorKey++
+  }
+
+  function edited(text: string) {
+    if (!pane.file) return
+    latestText = text
+    pane.dirty = text !== savedText
+    onedit?.(pane.file, text)
+    clearTimeout(saveTimer)
+    if (pane.dirty && settings.current.autoSave) saveTimer = window.setTimeout(() => void flushSave(), SAVE_DELAY)
+  }
+
+  /** Write unsaved edits now (⌘S). False if that failed. */
+  export async function flushSave(): Promise<boolean> {
+    clearTimeout(saveTimer)
+    const path = pane.file
+    if (!pane.dirty || !path) return true
+    const text = latestText
+    saving = true
+    try {
+      await writeTextFile(path, text)
+      savedText = text
+      pane.dirty = latestText !== text
+      modified = Date.now()
+      // Keep the (hidden) rendered view current for print, export and switching back.
+      liveText = text
+      void pumpLive()
+      return true
+    } catch (e) {
+      pane.error = `Couldn’t save “${basename(path)}”: ${e}`
+      return false
+    } finally {
+      saving = false
+    }
+  }
+
+  /** Throw away unsaved edits (other panes go back to the saved text too). */
+  function discard() {
+    clearTimeout(saveTimer)
+    if (!pane.dirty || !pane.file) return
+    pane.dirty = false
+    latestText = savedText
+    onedit?.(pane.file, savedText)
+    if (pane.source) {
+      editorText = savedText
+      editorKey++
+    } else editorText = null
+    liveText = savedText
+    void pumpLive()
+  }
+
+  /**
+   * Before this pane leaves the note: save (Auto-save) or ask Save / Don't Save / Cancel.
+   * False means stay.
+   */
+  export async function confirmLeave(): Promise<boolean> {
+    if (!pane.dirty || !pane.file) return true
+    if (settings.current.autoSave) return flushSave()
+    const answer = await message('Your changes will be lost if you don’t save them.', {
+      title: `Do you want to save the changes you made to “${displayName(pane.file)}”?`,
+      kind: 'warning',
+      buttons: { yes: 'Save', no: 'Don’t Save', cancel: 'Cancel' },
+    })
+    if (answer === 'Save' || answer === 'Yes') return flushSave()
+    if (answer === 'Don’t Save' || answer === 'No') {
+      discard()
+      return true
+    }
+    return false
+  }
+
+  // With Auto-save, also save when the window loses focus.
+  $effect(() => {
+    if (!settings.current.autoSave) return
+    const save = () => void flushSave()
+    window.addEventListener('blur', save)
+    window.addEventListener('pagehide', save)
+    return () => {
+      window.removeEventListener('blur', save)
+      window.removeEventListener('pagehide', save)
+    }
+  })
+
+  /** Show / hide the graph in this pane. */
+  export function toggleGraph() {
+    pane.graph = !pane.graph
+  }
+
+  export const focusEditor = () => editor?.focus()
   export const getScroll = () => viewer.getScroll()
   export const article = () => viewer.contentEl()
   export const scrollToAnchor = (id: string) => viewer.scrollToAnchor(id)
-  export const openFind = () => viewer.openFind()
-  export const findNext = (dir: number) => viewer.findNext(dir)
-  export const revealText = (text: string, context: string, nth: number) => viewer.revealText(text, context, nth)
+  export const openFind = () => (pane.source && editor ? editor.openFind() : viewer.openFind())
+  export const findNext = (dir: number) => (pane.source && editor ? editor.findNext(dir) : viewer.findNext(dir))
+  export const revealText = (text: string, context: string, nth: number, line?: number) =>
+    pane.source && editor ? (line ? editor.goToLine(line) : undefined) : viewer.revealText(text, context, nth)
   export const refreshPreviews = () => viewer.refreshPreviews()
 
   // ---------- links ----------
@@ -195,7 +409,11 @@
     ql = null
     if (!t) return
     if (t.kind === 'web') void openUrl(t.url).catch(() => {})
-    else void openTarget({ kind: 'doc', path: t.path, anchor: t.anchor }, where === 'browser' ? 'here' : where)
+    else {
+      // Opening "here" from the graph leaves graph view.
+      if (where === 'here' || where === 'browser') pane.graph = false
+      void openTarget({ kind: 'doc', path: t.path, anchor: t.anchor }, where === 'browser' ? 'here' : where)
+    }
   }
 
   function quickLookLink(a: LinkAction, from: string) {
@@ -284,6 +502,32 @@
     }
   }
 
+  // ---------- backlinks ----------
+
+  let backlinksEl: HTMLElement | undefined = $state()
+  const BL_LINES = 3
+  let blExpanded = $state(new Set<string>())
+  /** One entry per linking note; each line listed once (several links on a line → first one marked). */
+  const backlinkGroups = $derived.by(() => {
+    const groups = new Map<string, Mention[]>()
+    for (const b of backlinks) {
+      const list = groups.get(b.from) ?? []
+      if (!list.some((m) => m.line === b.mention.line)) list.push(b.mention)
+      groups.set(b.from, list)
+    }
+    for (const list of groups.values()) list.sort((a, b) => a.line - b.line)
+    return [...groups.entries()].sort((a, b) => displayName(a[0]).localeCompare(displayName(b[0])))
+  })
+
+  function segments(m: Mention): { text: string; hit: boolean }[] {
+    if (m.end <= m.start) return [{ text: m.text, hit: false }]
+    return [
+      { text: m.text.slice(0, m.start), hit: false },
+      { text: m.text.slice(m.start, m.end), hit: true },
+      { text: m.text.slice(m.end), hit: false },
+    ].filter((x) => x.text)
+  }
+
   // ---------- status bar ----------
 
   let words = $state(0)
@@ -323,27 +567,49 @@
     <button class="icon-btn" title="Forward (⌘])" aria-label="Forward" disabled={!pane.canForward} onclick={() => go(1)}>
       <svg viewBox="0 0 16 16" width="15" height="15"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
+    {#if pane.graph}
+      <nav class="crumbs" aria-label="Path"><span class="last">Graph</span></nav>
+    {:else}
     <nav class="crumbs" aria-label="Path">
       {#each crumbs as c, i (i)}
         {#if i > 0}<span class="sep">›</span>{/if}
         <span class:last={i === crumbs.length - 1}>{i === crumbs.length - 1 ? c.replace(/\.(md|markdown|mdown|mkdn?|mdx|mdwn)$/i, '') : c}</span>
+        {#if i === crumbs.length - 1 && pane.dirty}<span class="edited-dot" title="Unsaved changes" aria-label="Unsaved changes"></span>{/if}
       {/each}
     </nav>
+    {/if}
     <span class="toolbar-spacer"></span>
     {#if pane.loading}<span class="spinner" aria-label="Loading"></span>{/if}
-    {#if pane.file}
+    {#if notes && root}
       <button
         class="icon-btn"
-        class:on={pane.source}
-        title={pane.source ? 'Show rendered note (⌥⌘U)' : 'Show Markdown source (⌥⌘U)'}
-        aria-label={pane.source ? 'Show rendered note' : 'Show Markdown source'}
-        aria-pressed={pane.source}
+        class:on={pane.graph}
+        title={pane.graph ? 'Back to the note (⌥⌘G)' : 'Graph view (⌥⌘G)'}
+        aria-label={pane.graph ? 'Close graph view' : 'Graph view'}
+        aria-pressed={pane.graph}
+        onclick={() => {
+          onfocus()
+          toggleGraph()
+        }}
+      >
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="4" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /><circle cx="12" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /><circle cx="6.5" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M5.8 5.2l4.3.6M5 6.3l1 3.8M10.6 7.5l-2.8 3" stroke="currentColor" stroke-width="1.2" /></svg>
+      </button>
+    {/if}
+    {#if pane.file && !pane.graph}
+      <button
+        class="icon-btn"
+        title={pane.source ? 'Show rendered note (⌥⌘U)' : 'Edit Markdown (⌥⌘U)'}
+        aria-label={pane.source ? 'Show rendered note' : 'Edit Markdown'}
         onclick={() => {
           onfocus()
           void toggleSource()
         }}
       >
-        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        {#if pane.source}
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
+        {:else}
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        {/if}
       </button>
       <button
         class="icon-btn"
@@ -351,7 +617,8 @@
         aria-label="Find in note"
         onclick={() => {
           onfocus()
-          viewer.toggleFind()
+          if (pane.source && editor) editor.toggleFind()
+          else viewer.toggleFind()
         }}
       >
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
@@ -378,7 +645,41 @@
     </div>
   {/if}
 
-  <div class="doc-area" class:hidden={!pane.file}>
+  {#if pane.graph && notes}
+    <div class="graph-area">
+      <GraphView
+        {notes}
+        {root}
+        current={pane.file}
+        onopen={(path, where) => {
+          if (where === 'here') {
+            pane.graph = false
+            if (path !== pane.file) void load(path)
+          } else onopen(path, where)
+        }}
+        ontag={(tag) => ontag?.(tag)}
+        onpreview={(path) => (ql = { kind: 'doc', path })}
+      />
+    </div>
+  {/if}
+
+  {#if editorText !== null && pane.file}
+    <div class="doc-area" class:hidden={!pane.source || pane.graph}>
+      {#key editorKey}
+        <SourceEditor
+          bind:this={editor}
+          text={editorText}
+          {zoom}
+          lines={settings.current.codeLineNumbers}
+          onchange={edited}
+          onsave={() => void flushSave()}
+          onprogress={(p) => (progress = p)}
+        />
+      {/key}
+    </div>
+  {/if}
+
+  <div class="doc-area" class:hidden={!pane.file || pane.graph || (pane.source && editorText !== null)}>
     <Viewer
       bind:this={viewer}
       {zoom}
@@ -395,22 +696,57 @@
         const t = resolveLink(a)
         if (t) quickLook(t)
       }}
+      {ontag}
+      footer={pane.source ? undefined : backlinksFooter}
     />
+    {#snippet backlinksFooter()}
+      {#if backlinkGroups.length}
+        <section class="backlinks" bind:this={backlinksEl} aria-label="Backlinks">
+          <h3>Linked from {backlinkGroups.length} {backlinkGroups.length === 1 ? 'note' : 'notes'}</h3>
+          {#each backlinkGroups as [from, mentions] (from)}
+            <div class="bl-note">
+              <button class="bl-title" title={from} onclick={(e) => onbacklink?.(from, mentions[0], e)}>{displayName(from)}</button>
+              {#each blExpanded.has(from) ? mentions : mentions.slice(0, BL_LINES) as m (m.line)}
+                <button class="bl-line" title="Line {m.line}" onclick={(e) => onbacklink?.(from, m, e)}>
+                  {#each segments(m) as seg, j (j)}{#if seg.hit}<mark>{seg.text}</mark>{:else}{seg.text}{/if}{/each}
+                </button>
+              {/each}
+              {#if mentions.length > BL_LINES && !blExpanded.has(from)}
+                <button class="bl-more" onclick={() => (blExpanded = new Set([...blExpanded, from]))}>{mentions.length - BL_LINES} more</button>
+              {/if}
+            </div>
+          {/each}
+        </section>
+      {/if}
+    {/snippet}
   </div>
 
-  {#if settings.current.statusBar && pane.file}
+  {#if settings.current.statusBar && pane.file && !pane.graph}
     <footer class="statusbar">
       <span>{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>
       <span>{minutes} min read</span>
+      {#if backlinks.length}
+        <button class="status-link" title="Show backlinks" onclick={() => backlinksEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+          {backlinkGroups.length} {backlinkGroups.length === 1 ? 'backlink' : 'backlinks'}
+        </button>
+      {/if}
       <span class="grow"></span>
-      {#if modified}<span title={new Date(modified).toLocaleString()}>Edited {modifiedText}</span>{/if}
+      {#if editorText !== null}
+        {#if settings.current.autoSave}
+          <span class="save-state" class:dirty={pane.dirty} title={pane.dirty ? 'Saving automatically' : 'All changes saved'}>{saving || pane.dirty ? 'Saving…' : 'Saved'}</span>
+        {:else if pane.dirty}
+          <button class="status-link save-state dirty" title="Save (⌘S)" onclick={() => void flushSave()}>{saving ? 'Saving…' : 'Unsaved changes'}</button>
+        {:else}
+          <span class="save-state">Saved</span>
+        {/if}
+      {:else if modified}<span title={new Date(modified).toLocaleString()}>Edited {modifiedText}</span>{/if}
       <span class="progress" title="{Math.round(progress * 100)}% read"><span style:width="{progress * 100}%"></span></span>
       <span>{Math.round(progress * 100)}%</span>
       {#if status}<span class="status-tools">{@render status()}</span>{/if}
     </footer>
   {/if}
 
-  {#if !pane.file}
+  {#if !pane.file && !pane.graph}
     <div class="placeholder">
       <p>Select a document in the sidebar</p>
       {#if root}<p class="hint">or press <kbd>⌘P</kbd> to search {index.markdownFiles.length} files</p>{/if}

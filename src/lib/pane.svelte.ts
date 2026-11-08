@@ -6,12 +6,16 @@ export class PaneState {
   file = $state<string | null>(null)
   error = $state<string | null>(null)
   loading = $state(false)
+  /** Edited in this pane and not saved yet. */
+  dirty = $state(false)
   outline = $state<OutlineItem[]>([])
   activeHeading = $state<string | null>(null)
   canBack = $state(false)
   canForward = $state(false)
   /** Showing the raw Markdown instead of the rendered note. */
   source = $state(false)
+  /** Showing the graph of notes, links and tags instead of a note. */
+  graph = $state(false)
 
   history: { path: string; scroll: number }[] = []
   historyIndex = -1

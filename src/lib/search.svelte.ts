@@ -1,5 +1,9 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { searchFiles, type SearchOpts, type SearchResult } from './api'
+import type { NoteIndexState } from './notes.svelte'
+
+/** `#tag` (alone) searches by tag instead of text. */
+export const TAG_QUERY = /^#([\p{L}\p{N}_\-/]+)$/u
 
 /** Find-in-Files state for one window (kept while the sidebar switches tabs). */
 export class SearchState {
@@ -14,9 +18,22 @@ export class SearchState {
 
   #timer = 0
   #files: () => string[]
+  #notes: NoteIndexState | null
 
-  constructor(files: () => string[]) {
+  constructor(files: () => string[], notes: NoteIndexState | null = null) {
     this.#files = files
+    this.#notes = notes
+  }
+
+  /** The tag being searched for (query like `#idea`), if any. */
+  get tag(): string | null {
+    return TAG_QUERY.exec(this.query.trim())?.[1] ?? null
+  }
+
+  /** Show notes with this tag. */
+  searchTag(tag: string) {
+    this.query = '#' + tag
+    void this.run()
   }
 
   schedule(delay = 180) {
@@ -31,6 +48,14 @@ export class SearchState {
       this.result = null
       this.error = null
       this.loading = false
+      return
+    }
+    const tag = this.tag
+    if (tag && this.#notes) {
+      this.result = this.#notes.tagResult(tag)
+      this.error = null
+      this.loading = false
+      this.collapsed.clear()
       return
     }
     this.loading = true

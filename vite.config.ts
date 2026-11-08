@@ -28,8 +28,92 @@ function devFs(): Plugin {
         .sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || a.name.localeCompare(b.name, undefined, { numeric: true })),
     list_files: ({ root }) => ({ files: walk(root, []), truncated: false }),
     read_text: ({ path: p }) => fs.readFileSync(p, 'utf8'),
+    write_text_file: ({ path: p, contents }) => (fs.writeFileSync(p, contents), null),
+    // Rough ports of src-tauri/src/fileops.rs.
+    create_note: ({ dir, name }) => {
+      let p = name ? path.join(dir, /\.md$/i.test(name) ? name : name + '.md') : ''
+      for (let n = 1; !p || fs.existsSync(p); n++) p = path.join(dir, n === 1 ? 'Untitled.md' : `Untitled ${n}.md`)
+      fs.writeFileSync(p, '', { flag: 'wx' })
+      return p
+    },
+    create_folder: ({ dir }) => {
+      let p = ''
+      for (let n = 1; !p || fs.existsSync(p); n++) p = path.join(dir, n === 1 ? 'New Folder' : `New Folder ${n}`)
+      fs.mkdirSync(p)
+      return p
+    },
+    rename_path: ({ path: p, name }) => {
+      if (!name.trim() || /[/:]/.test(name)) throw 'Invalid name'
+      const ext = path.extname(p)
+      const to = path.join(path.dirname(p), fs.statSync(p).isFile() && !path.extname(name) ? name.trim() + ext : name.trim())
+      if (to !== p && fs.existsSync(to) && to.toLowerCase() !== p.toLowerCase()) throw `“${path.basename(to)}” already exists.`
+      fs.renameSync(p, to)
+      return to
+    },
+    trash_path: ({ path: p }) => (fs.rmSync(p, { recursive: true }), null),
+    replace_in_lines: ({ edits }) => {
+      const changed = new Set<string>()
+      for (const e of edits) {
+        const lines = fs.readFileSync(e.path, 'utf8').split('\n')
+        const l = lines[e.line - 1]
+        if (l?.includes(e.old)) {
+          lines[e.line - 1] = l.split(e.old).join(e.new)
+          fs.writeFileSync(e.path, lines.join('\n'))
+          changed.add(e.path)
+        }
+      }
+      return [...changed]
+    },
     resolve_path: ({ path: p }) => fs.realpathSync(p),
     path_kind: ({ path: p }) => (!fs.existsSync(p) ? 'missing' : fs.statSync(p).isDirectory() ? 'dir' : 'file'),
+    // Rough port of src-tauri/src/notes.rs (links + tags), for exercising the UI in a browser.
+    scan_notes: ({ files }) =>
+      (files as string[]).map((p) => {
+        const links: unknown[] = []
+        const tags: unknown[] = []
+        let fence = false
+        const lines = fs.readFileSync(p, 'utf8').split('\n')
+        let start = 0
+        if (lines[0]?.trim() === '---') {
+          const end = lines.findIndex((l, i) => i > 0 && (l.trim() === '---' || l.trim() === '...'))
+          if (end > 0) {
+            let list = false
+            for (let i = 1; i < end; i++) {
+              const m = /^tags?:\s*\[?([^\]]*)\]?/.exec(lines[i])
+              const item = list ? /^\s*-\s+["']?#?([^"']+)["']?\s*$/.exec(lines[i]) : null
+              if (m) {
+                list = !m[1].trim()
+                for (const t of m[1].split(',').map((x) => x.trim().replace(/^#/, '')).filter(Boolean)) tags.push({ value: t, line: i + 1, text: lines[i], start: 0, end: 0 })
+              } else if (item) tags.push({ value: item[1].trim(), line: i + 1, text: lines[i], start: 0, end: 0 })
+              else if (lines[i].trim()) list = false
+            }
+            start = end + 1
+          }
+        }
+        lines.forEach((line, i) => {
+          if (i < start) return
+          if (/^ {0,3}(```|~~~)/.test(line)) return void (fence = !fence)
+          if (fence) return
+          const masked = line.replace(/`+[^`]*`+/g, (c) => ' '.repeat(c.length))
+          for (const m of masked.matchAll(/!?\[\[([^\]|#\n]*)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g))
+            if (m[1].trim()) links.push({ value: m[1].trim(), line: i + 1, text: line, start: m.index!, end: m.index! + m[0].length })
+          for (const m of masked.matchAll(/!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
+            const t = m[1]
+            if (t.startsWith('#') || t.includes('://') || /^mailto:/i.test(t)) continue
+            const file = decodeURIComponent(t.split('#')[0])
+            if (file) links.push({ value: file, line: i + 1, text: line, start: m.index!, end: m.index! + m[0].length })
+          }
+          const noDest = masked.replace(/\]\([^)\n]*\)/g, (c) => ']' + ' '.repeat(c.length - 1))
+          for (const m of noDest.matchAll(/(?:^|[\s(,])#([\p{L}\p{N}_\-/]+)/gu)) {
+            const name = m[1].replace(/\/+$/, '')
+            if (!/^[\d/]+$/.test(name)) {
+              const at = m.index! + m[0].indexOf('#')
+              tags.push({ value: name, line: i + 1, text: line, start: at, end: at + name.length + 1 })
+            }
+          }
+        })
+        return { path: p, links, tags }
+      }),
     // Mirrors src-tauri/src/search.rs closely enough to exercise the UI.
     search_files: ({ files, query, opts }) => {
       if (!query.trim()) return { files: [], total: 0, truncated: false, searched: 0 }

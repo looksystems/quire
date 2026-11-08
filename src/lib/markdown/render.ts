@@ -11,7 +11,7 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import { callouts } from './callouts'
 import { tags, wikilinks } from './obsidian'
 import { linkEmbeds } from './embeds'
-import { ensureLanguage, highlight, prepareLanguages } from './highlight'
+import { highlight, prepareLanguages } from './highlight'
 import { dirname, join, safeDecode } from '../paths'
 
 export interface RenderEnv {
@@ -186,12 +186,4 @@ export async function renderMarkdown(src: string, env: RenderEnv): Promise<strin
   let html = md.render(body, env as unknown as Record<string, unknown>)
   if (data && Object.keys(data).length) html = renderProperties(data, env) + html
   return sanitize(html, env)
-}
-
-/** The raw Markdown, syntax-highlighted (source view). */
-export async function renderSource(src: string): Promise<string> {
-  await ensureLanguage('markdown')
-  const text = src.replace(/\n$/, '')
-  const html = highlight(text, 'markdown') ?? `<pre><code>${md.utils.escapeHtml(text)}</code></pre>`
-  return `<div class="source-view">${html}</div>`
 }

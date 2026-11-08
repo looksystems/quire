@@ -42,6 +42,10 @@ export class FileIndexState {
     this.#byName.clear()
   }
 
+  has(path: string): boolean {
+    return this.#all.has(path)
+  }
+
   get markdownFiles(): string[] {
     return this.files.filter(isMarkdown)
   }
@@ -94,6 +98,10 @@ export class TreeState {
   children = new SvelteMap<string, Entry[]>()
   expanded = new SvelteSet<string>()
   showHidden = $state(false)
+  /** The row being renamed inline. */
+  renaming = $state<string | null>(null)
+  /** Folders made here (shown even before they hold any notes). */
+  made = new SvelteSet<string>()
 
   setRoot(root: string | null) {
     this.root = root

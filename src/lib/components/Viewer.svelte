@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { mountAsync } from 'pele/lazy'
-  import type { Mounted } from 'pele'
   import { ID_PREFIX, slugify } from '../markdown/render'
   import { displayName } from '../paths'
   import { classifyUrl } from '../markdown/embeds'
@@ -34,14 +33,31 @@
     onprogress?: (p: number) => void
     /** Space over a link (or on a focused link): open it in Quick Look. */
     onquicklook?: (a: LinkAction) => void
+    /** A #tag was clicked. */
+    ontag?: (tag: string) => void
+    /** Shown after the note, inside the scroll area (backlinks). Not part of the document. */
+    footer?: Snippet
   }
-  let { zoom, readable, onlink, onlinkmenu, onoutline, onactiveheading, renderEmbed, previewFor, onstats, onprogress, onquicklook }: Props =
-    $props()
+  let {
+    zoom,
+    readable,
+    onlink,
+    onlinkmenu,
+    onoutline,
+    onactiveheading,
+    renderEmbed,
+    previewFor,
+    onstats,
+    onprogress,
+    onquicklook,
+    ontag,
+    footer,
+  }: Props = $props()
 
   let scroller: HTMLDivElement
   let content: HTMLElement
   let html = $state('')
-  let mounts: Mounted[] = []
+  let mounts: { el: Element; destroy(): void }[] = []
   let headings: HTMLElement[] = []
   let generation = 0
   let docPath: string | null = null
@@ -57,12 +73,69 @@
     html = newHtml
     await tick()
     if (gen !== generation || !content) return
+    content.innerHTML = newHtml
+    recordSources()
     await enhance(content, opts.path ? [opts.path] : [], gen)
     if (gen !== generation) return
     collectHeadings()
     addHeadingLinks()
     if (opts.anchor) scrollToAnchor(opts.anchor, false)
     else scroller.scrollTop = opts.scrollTop ?? 0
+    updateActiveHeading()
+    if (findOpen) runFind(false)
+    onstats?.({ words: countWords(content) })
+  }
+
+  /** Each top-level block's HTML as rendered (before enhancement), to tell what changed. */
+  let sources = new WeakMap<Element, string>()
+  function recordSources() {
+    sources = new WeakMap()
+    for (const el of content.children) sources.set(el, el.outerHTML)
+  }
+
+  /**
+   * Update to new HTML of the same document (live editing), replacing only the blocks
+   * that changed — embeds, videos and diagrams elsewhere are left alone.
+   */
+  export async function patch(newHtml: string) {
+    if (!content || !html) return show(newHtml, { scrollTop: scroller?.scrollTop, path: docPath ?? undefined })
+    const gen = generation
+    html = newHtml
+    const tpl = document.createElement('template')
+    tpl.innerHTML = newHtml
+    const next = [...tpl.content.children]
+    const old = [...content.children]
+    let a = 0
+    while (a < old.length && a < next.length && sources.get(old[a]) === next[a].outerHTML) a++
+    let b = 0
+    while (b < old.length - a && b < next.length - a && sources.get(old[old.length - 1 - b]) === next[next.length - 1 - b].outerHTML) b++
+    const removed = old.slice(a, old.length - b)
+    const added = next.slice(a, next.length - b)
+    if (!removed.length && !added.length) return
+    hidePreview(true)
+    const anchor = old[old.length - b] ?? null
+    for (const el of removed) el.remove()
+    for (const el of added) {
+      sources.set(el, el.outerHTML)
+      content.insertBefore(el, anchor)
+    }
+    // Diagrams that went away.
+    mounts = mounts.filter((m) => {
+      if (m.el.isConnected) return true
+      m.destroy()
+      return false
+    })
+    // Keep the edit in view.
+    const first = added[0] as HTMLElement | undefined
+    if (first && scroller) {
+      const r = first.getBoundingClientRect()
+      const v = scroller.getBoundingClientRect()
+      if (r.bottom < v.top || r.top > v.bottom) first.scrollIntoView({ block: 'center' })
+    }
+    await enhance(content, docPath ? [docPath] : [], gen)
+    if (gen !== generation) return
+    collectHeadings()
+    addHeadingLinks()
     updateActiveHeading()
     if (findOpen) runFind(false)
     onstats?.({ words: countWords(content) })
@@ -82,6 +155,7 @@
     for (const m of mounts) m.destroy()
     mounts = []
     html = ''
+    if (content) content.innerHTML = ''
     headings = []
     onoutline([])
   }
@@ -452,7 +526,7 @@
         try {
           const m = await mountAsync(canvas, source, { zoom: 'auto' })
           if (gen !== generation) m.destroy()
-          else mounts.push(m)
+          else mounts.push({ el: canvas, destroy: () => m.destroy() })
         } catch (err) {
           canvas.innerHTML = ''
           const pre = document.createElement('pre')
@@ -575,6 +649,15 @@
   }
 
   function onclick(e: MouseEvent) {
+    const tagEl = (e.target as Element).closest('.tag')
+    if (tagEl && ontag && content.contains(tagEl)) {
+      const tag = (tagEl as HTMLElement).dataset.tag ?? tagEl.textContent?.replace(/^#/, '').trim()
+      if (tag) {
+        e.preventDefault()
+        ontag(tag)
+        return
+      }
+    }
     const a = linkAt(e)
     const img = (e.target as Element).closest('img')
     if (!a && img instanceof HTMLImageElement && !img.closest('.embed-frame, .embed-site, .site-card') && img.naturalWidth) {
@@ -874,9 +957,10 @@
       {onmouseout}
       {onfocusin}
       {onfocusout}
-    >
-      {@html html}
-    </article>
+    ></article>
+    {#if footer && html}
+      <div class="viewer-footer" class:readable style:--zoom={zoom}>{@render footer()}</div>
+    {/if}
   </div>
   {#if preview}
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->

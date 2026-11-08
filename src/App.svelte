@@ -4,13 +4,14 @@
   import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
   import { getCurrentWebview } from '@tauri-apps/api/webview'
   import { Menu } from '@tauri-apps/api/menu'
-  import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
+  import { message, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
   import { exportHtml, preparePrint, richTextBlobs } from './lib/export'
   import { revealItemInDir } from '@tauri-apps/plugin-opener'
 
   import Sidebar, { type SidebarMode } from './lib/components/Sidebar.svelte'
   import CommandPalette, { type PaletteCommand } from './lib/components/CommandPalette.svelte'
   import { SearchState } from './lib/search.svelte'
+  import { NoteIndexState, linkLabel, type Backlink } from './lib/notes.svelte'
   import { settings } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
   import QuickOpen from './lib/components/QuickOpen.svelte'
@@ -44,10 +45,18 @@
     type Appearance,
     type Entry,
     type LineMatch,
+    type Mention,
     type Recent,
     type SessionState,
+    setUnsaved,
+    createNote,
+    createFolder,
+    renamePath,
+    trashPath,
+    replaceInLines,
   } from './lib/api'
-  import { PaneState, type OpenWhere } from './lib/pane.svelte'
+  import { retarget } from './lib/relink'
+  import { PaneState, lastScroll, type OpenWhere } from './lib/pane.svelte'
   import {
     computeLayout,
     isLayout,
@@ -123,7 +132,8 @@
   let palette = $state(false)
   let paletteLinkPreviews = $state(false)
   let dragging = $state(false)
-  const search = new SearchState(() => index.markdownFiles)
+  const notes = new NoteIndexState()
+  const search = new SearchState(() => index.markdownFiles, notes)
 
   // ---------- toast ----------
   let toast = $state<string | null>(null)
@@ -230,7 +240,8 @@
   /** The theme button lives in the bottom-right pane's status bar; if that isn't showing, in the top-right header. */
   const themeInStatus = $derived.by(() => {
     const owner = order.find((id) => cornerOf(id).bottomRight)
-    return owner && settings.current.statusBar && panes.get(owner)?.file ? owner : null
+    const p = owner ? panes.get(owner) : undefined
+    return owner && settings.current.statusBar && p?.file && !p.graph ? owner : null
   })
 
   // ---------- pane operations ----------
@@ -254,10 +265,12 @@
    * per Settings, stays blank or returns the window to the start screen.
    * Returns false when there was nothing to close (so ⌘W closes the window).
    */
-  function closePane(id: string): boolean {
+  /** Close a pane (or empty the last one). False if there was nothing to do here (close the window). */
+  async function closePane(id: string): Promise<boolean> {
     if (order.length <= 1) {
       const toWelcome = settings.current.closeLastPane === 'welcome'
       if (!panes.get(id)?.file && !(toWelcome && root)) return false
+      if (!(await views[id]?.confirmLeave())) return true
       views[id]?.clear()
       if (toWelcome) {
         void setRoot(null)
@@ -267,6 +280,8 @@
       return true
     }
     const i = order.indexOf(id)
+    if (!layout || !removePane(layout, id)) return false
+    if (!(await views[id]?.confirmLeave())) return true
     const next = layout ? removePane(layout, id) : null
     if (!next) return false
     layout = next
@@ -324,7 +339,8 @@
     if (path) {
       addRecent(path, 'folder')
       await index.load(path, tree.showHidden).catch(() => {})
-    }
+      notes.schedule(index, path, 0)
+    } else notes.clear()
   }
 
   function onPaneLoaded(id: string, path: string) {
@@ -412,7 +428,188 @@
     else if (path !== active.file) void view().load(path)
   }
 
+  // ---------- new / rename / trash ----------
+
+  /** Where a new note goes: the active note's folder (inside the open folder), else the folder. */
+  function newNoteDir(): string | null {
+    const f = active?.file
+    if (f && (!root || isUnder(f, root))) return dirname(f)
+    return root
+  }
+
+  async function refreshFiles() {
+    await tree.refresh()
+    if (root) {
+      await index.load(root, tree.showHidden)
+      notes.schedule(index, root, 0)
+    }
+  }
+
+  /** Make "Untitled.md", open it for editing, and let you name it in the sidebar. */
+  async function newNote(dir = newNoteDir()) {
+    if (!dir) return
+    let path: string
+    try {
+      path = await createNote(dir)
+    } catch (e) {
+      return notify(`Couldn’t create a note: ${e}`)
+    }
+    if (root && isUnder(path, root)) {
+      await tree.reveal(path)
+      await refreshFiles()
+      sidebarVisible = true
+      sidebarMode = 'files'
+    }
+    active.source = true
+    await view().load(path)
+    if (root && isUnder(path, root)) tree.renaming = path
+    else view().focusEditor()
+  }
+
+  async function newFolder(dir: string | null = root) {
+    if (!dir) return
+    try {
+      const path = await createFolder(dir)
+      tree.made.add(path)
+      await tree.reveal(path)
+      await refreshFiles()
+      tree.renaming = path
+    } catch (e) {
+      notify(`Couldn’t create a folder: ${e}`)
+    }
+  }
+
+  /** Point panes (and their history) at a file or folder's new location. */
+  function moved(from: string, to: string) {
+    const map = (p: string) => (p === from ? to : isUnder(p, from) ? to + p.slice(from.length) : p)
+    for (const p of panes.values()) {
+      if (p.file) p.file = map(p.file)
+      for (const h of p.history) h.path = map(h.path)
+    }
+    for (const [k, v] of [...lastScroll]) {
+      const m = map(k)
+      if (m !== k) {
+        lastScroll.delete(k)
+        lastScroll.set(m, v)
+      }
+    }
+    if (tree.expanded.has(from)) {
+      tree.expanded.delete(from)
+      tree.expanded.add(to)
+    }
+    if (tree.made.delete(from)) tree.made.add(to)
+  }
+
+  async function renameEntry(entry: Entry, name: string | null) {
+    const wasNew = tree.renaming === entry.path && !entry.is_dir && active?.file === entry.path && active.source
+    tree.renaming = null
+    if (name !== null) {
+      // Links to the note (or the notes in the folder), before it moves.
+      const moving = entry.is_dir ? index.markdownFiles.filter((f) => isUnder(f, entry.path)) : [entry.path]
+      const incoming = moving.flatMap((to) => notes.backlinksFor(to).map((b) => ({ ...b, to })))
+      try {
+        const to = await renamePath(entry.path, name)
+        if (to !== entry.path) {
+          moved(entry.path, to)
+          await refreshFiles()
+          await updateLinks(entry.path, to, incoming)
+        }
+      } catch (e) {
+        notify(String(e))
+      }
+    }
+    if (wasNew) view().focusEditor()
+  }
+
+  /** After a rename: offer to (or, per Settings, always / never) fix links pointing at the old location. */
+  async function updateLinks(from: string, to: string, incoming: (Backlink & { to: string })[]) {
+    const mode = settings.current.updateLinks
+    if (mode === 'never' || !incoming.length) return
+    const map = (p: string) => (p === from ? to : isUnder(p, from) ? to + p.slice(from.length) : p)
+    const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!))
+    const edits: { path: string; line: number; old: string; new: string }[] = []
+    let skipped = 0
+    for (const b of incoming) {
+      const m = b.mention
+      if (m.end <= m.start) continue
+      const markup = m.text.slice(m.start, m.end)
+      const path = map(b.from)
+      const next = retarget(markup, path, map(b.to), root, (t, f) => index.resolve(t, f, root))
+      if (!next) continue
+      if (dirty.has(path)) skipped++
+      else if (!edits.some((e) => e.path === path && e.line === m.line && e.old === markup)) edits.push({ path, line: m.line, old: markup, new: next })
+    }
+    if (!edits.length) {
+      if (skipped) notify(`Links in notes with unsaved changes weren’t updated`)
+      return
+    }
+    const files = new Set(edits.map((e) => e.path)).size
+    const what = `${edits.length} ${edits.length === 1 ? 'link' : 'links'} in ${files} ${files === 1 ? 'note' : 'notes'}`
+    if (mode === 'ask') {
+      const name = from.endsWith('.md') || isMarkdown(from) ? displayName(to) : basename(to)
+      const answer = await message(`${what} ${edits.length === 1 ? 'points' : 'point'} to the old name.${skipped ? ` ${skipped} more in notes with unsaved changes can’t be updated.` : ''}`, {
+        title: `Update links to “${name}”?`,
+        kind: 'info',
+        buttons: { ok: 'Update Links', cancel: 'Don’t Update' },
+      })
+      if (answer !== 'Update Links' && answer !== 'Ok') return
+    }
+    try {
+      await replaceInLines(edits)
+      await refreshFiles()
+      notify(`Updated ${what}${skipped ? ` (${skipped} skipped: unsaved changes)` : ''}`)
+    } catch (e) {
+      notify(`Couldn’t update links: ${e}`)
+    }
+  }
+
+  function startRename(path: string) {
+    if (!root || !isUnder(path, root)) return
+    sidebarVisible = true
+    sidebarMode = 'files'
+    void tree.reveal(path).then(() => (tree.renaming = path))
+  }
+
+  async function trashEntry(entry: Entry) {
+    const hit = (p: string | null) => !!p && (p === entry.path || isUnder(p, entry.path))
+    try {
+      await trashPath(entry.path)
+    } catch (e) {
+      return notify(`Couldn’t move to the Trash: ${e}`)
+    }
+    for (const id of order) if (hit(panes.get(id)?.file ?? null)) views[id]?.clear()
+    tree.made.delete(entry.path)
+    await refreshFiles()
+    notify(`Moved “${entry.is_dir ? entry.name : displayName(entry.name)}” to the Trash`)
+  }
+
+  async function rootContext() {
+    if (!root) return
+    const menu = await Menu.new({
+      items: [
+        { id: 'new', text: 'New Note', action: () => newNote(root) },
+        { id: 'folder', text: 'New Folder', action: () => newFolder(root) },
+        { item: 'Separator' as const },
+        { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(root!) },
+      ],
+    })
+    await menu.popup()
+  }
+
   async function sidebarContext(entry: Entry) {
+    const sep = { item: 'Separator' as const }
+    const edit = [
+      sep,
+      ...(entry.is_dir
+        ? [
+            { id: 'new', text: 'New Note in Folder', action: () => newNote(entry.path) },
+            { id: 'folder', text: 'New Folder', action: () => newFolder(entry.path) },
+          ]
+        : [{ id: 'new', text: 'New Note', action: () => newNote(dirname(entry.path)) }]),
+      sep,
+      { id: 'rename', text: 'Rename…', action: () => startRename(entry.path) },
+      { id: 'trash', text: 'Move to Trash', action: () => trashEntry(entry) },
+    ]
     const items = entry.is_dir
       ? [
           { id: 'tab', text: 'Open Folder in New Tab', action: () => openWindow({ folder: entry.path, tab: true }) },
@@ -432,6 +629,7 @@
         { item: 'Separator' as const },
         { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(entry.path) },
         { id: 'copy', text: 'Copy Path', action: () => navigator.clipboard.writeText(entry.path) },
+        ...edit,
       ],
     })
     await menu.popup()
@@ -476,6 +674,21 @@
       }
       case 'toggle_source':
         return view()?.toggleSource()
+      case 'save':
+        return view()?.flushSave()
+      case 'new_note':
+        return newNote()
+      case 'new_folder':
+        return newFolder()
+      case 'rename_note':
+        if (active.file) startRename(active.file)
+        return
+      case 'trash_note':
+        if (active.file) await trashEntry({ name: basename(active.file), path: active.file, is_dir: false })
+        return
+      case 'toggle_graph':
+        if (root) view()?.toggleGraph()
+        return
       case 'print':
         return printNote()
       case 'export_pdf':
@@ -500,7 +713,7 @@
       case 'focus_prev_pane':
         return focusPane(-1)
       case 'close':
-        if (!closePane(activeId)) await win.close()
+        if (!(await closePane(activeId))) await win.close()
         return
       case 'toggle_sidebar':
         sidebarVisible = !sidebarVisible
@@ -534,8 +747,9 @@
         if (root) {
           await tree.refresh()
           await index.load(root, tree.showHidden)
+          notes.schedule(index, root, 0)
         }
-        await Promise.all(order.map((id) => views[id]?.rerender()))
+        await Promise.all(order.map((id) => views[id]?.rerender(true)))
         return
       case 'back':
         return view().go(-1)
@@ -552,7 +766,25 @@
     if (e.metaKey) return openIn(path, 'tab')
     if (e.altKey) await openIn(path, 'right')
     else if (path !== active.file) await view().load(path)
-    if (text) await view().revealText(text, m.text, nth)
+    if (text) await view().revealText(text, m.text, nth, m.line)
+  }
+
+  // ---------- backlinks & tags ----------
+
+  /** Open the note a backlink comes from, and highlight the link in it. */
+  async function openBacklink(from: string, m: Mention, e: MouseEvent) {
+    if (e.metaKey) return openIn(from, 'tab')
+    if (e.altKey) await openIn(from, 'right')
+    else if (from !== active.file) await view().load(from)
+    const label = linkLabel(m.text.slice(m.start, m.end))
+    if (label) await view().revealText(label, m.text, 0, m.line)
+  }
+
+  function showTag(tag: string) {
+    if (!root) return
+    sidebarVisible = true
+    sidebarMode = 'search'
+    search.searchTag(tag)
   }
 
   // ---------- command palette ----------
@@ -562,7 +794,7 @@
     'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
     'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
     'show_files', 'show_outline', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'toggle_hidden', 'reload',
-    'back', 'forward', 'toggle_source', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
+    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'trash_note', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
   ])
 
   function paletteCommands(): PaletteCommand[] {
@@ -582,6 +814,10 @@
       c('File', 'open_folder', 'Open Folder…', '⇧⌘O'),
       c('File', 'new_tab', 'New Tab', '⌘T'),
       c('File', 'new_window', 'New Window', '⌘N'),
+      c('File', 'new_note', 'New Note', '⌥⌘N'),
+      c('File', 'new_folder', 'New Folder'),
+      c('File', 'rename_note', 'Rename Note…'),
+      c('File', 'trash_note', 'Move Note to Trash'),
       c('File', 'print', 'Print…', '⌥⌘P'),
       c('File', 'export_pdf', 'Export as PDF…'),
       c('File', 'export_html', 'Export as HTML…'),
@@ -604,7 +840,8 @@
       c('View', 'zoom_in', 'Zoom In', '⌘+'),
       c('View', 'zoom_out', 'Zoom Out', '⌘−'),
       c('View', 'zoom_reset', 'Actual Size', '⌘0'),
-      c('View', 'toggle_source', 'Show Markdown Source', '⌥⌘U', { checked: active?.source }),
+      c('View', 'toggle_source', 'Edit Markdown', '⌥⌘U', { checked: active?.source }),
+      c('View', 'toggle_graph', 'Graph View', '⌥⌘G', { checked: active?.graph }),
       c('View', 'toggle_width', 'Toggle Readable Width', '⌥⌘W', { checked: readable }),
       c('View', 'toggle_hidden', 'Show Hidden Files', '⇧⌘.', { checked: tree.showHidden }),
       c('View', 'reload', 'Reload', '⌘R'),
@@ -622,6 +859,7 @@
       toggle('set_lp_ql', 'Link Previews: Quick Look (Space)', s.linkPreview === 'quicklook', () => settings.set('linkPreview', 'quicklook')),
       toggle('set_lp_off', 'Link Previews: Off', s.linkPreview === 'off', () => settings.set('linkPreview', 'off')),
       toggle('set_wrap', 'Wrap Code', s.codeWrap, () => settings.set('codeWrap', !s.codeWrap)),
+      toggle('set_autosave', 'Auto-save Edits', s.autoSave, () => settings.set('autoSave', !s.autoSave)),
       toggle('set_lines', 'Code Line Numbers', s.codeLineNumbers, () => settings.set('codeLineNumbers', !s.codeLineNumbers)),
       toggle('set_previews', 'Load Website Previews Automatically', paletteLinkPreviews, () => setLinkPreviewsAuto(!paletteLinkPreviews)),
       toggle('set_restore', 'Reopen Windows on Launch', s.restoreSession, () => settings.set('restoreSession', !s.restoreSession)),
@@ -727,6 +965,18 @@
     await split(z.side === 'left' || z.side === 'right' ? 'right' : 'down', path, undefined, z.side === 'left' || z.side === 'top')
   }
 
+  // ---------- unsaved edits ----------
+
+  // Tell the backend which notes have unsaved edits (window's edited dot; asks on close/quit).
+  let lastUnsaved = ''
+  $effect(() => {
+    const files = [...new Set([...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!))]
+    const key = files.join('\n')
+    if (key === lastUnsaved) return
+    lastUnsaved = key
+    void setUnsaved(files).catch(() => {})
+  })
+
   // ---------- session (restore windows, tabs, panes on launch) ----------
 
   let restoring = true
@@ -738,7 +988,15 @@
       sidebar: { visible: sidebarVisible, mode: sidebarMode },
       layout: $state.snapshot(layout) as LayoutNode,
       panes: Object.fromEntries(
-        order.map((id) => [id, { file: panes.get(id)?.file ?? null, scroll: Math.round(views[id]?.getScroll() ?? 0), source: panes.get(id)?.source || undefined }]),
+        order.map((id) => [
+          id,
+          {
+            file: panes.get(id)?.file ?? null,
+            scroll: Math.round(views[id]?.getScroll() ?? 0),
+            source: panes.get(id)?.source || undefined,
+            graph: panes.get(id)?.graph || undefined,
+          },
+        ]),
       ),
       active: activeId,
     }
@@ -756,7 +1014,7 @@
     void root
     void sidebarVisible
     void sidebarMode
-    for (const p of panes.values()) void (p.file, p.source)
+    for (const p of panes.values()) void (p.file, p.source, p.graph)
     scheduleSave()
   })
 
@@ -779,6 +1037,7 @@
     for (const [old, id] of ids) {
       const p = s.panes[old]
       if (p?.source) panes.get(id)!.source = true
+      if (p?.graph) panes.get(id)!.graph = true
       if (p?.file && (await pathKind(p.file)) === 'file') await views[id]?.load(p.file, { scrollTop: p.scroll })
     }
   }
@@ -816,6 +1075,9 @@
   onMount(() => {
     const unlisten: Array<Promise<() => void>> = [
       win.listen<string>('menu', (e) => void command(e.payload)),
+      win.listen('app:save-all', () => {
+        for (const id of order) void views[id]?.flushSave()
+      }),
       win.listen<{ folder: string | null; file: string | null; hideSidebar?: boolean }>('open-path', async (e) => {
         if (e.payload.hideSidebar) {
           sidebarAutoHidden = true
@@ -839,7 +1101,10 @@
       }),
       win.listen('fs:tree-changed', async () => {
         await tree.refresh()
-        if (root) await index.load(root, tree.showHidden)
+        if (root) {
+          await index.load(root, tree.showHidden)
+          notes.schedule(index, root)
+        }
       }),
       getCurrentWebview().onDragDropEvent((e) => {
         if (e.payload.type === 'enter' || e.payload.type === 'over') dragging = true
@@ -897,9 +1162,13 @@
       onmode={(m) => (sidebarMode = m)}
       onopen={openFromSidebar}
       oncontext={sidebarContext}
+      onrename={renameEntry}
+      onnewnote={() => newNote(root)}
+      onrootcontext={rootContext}
       onheading={(id) => view().scrollToAnchor(id)}
       onopenfolder={chooseFolder}
       {search}
+      tags={notes.tagCounts()}
       onsearchopen={openSearchMatch}
       ondragfile={startFileDrag}
     />
@@ -933,6 +1202,13 @@
             leading={corner.topLeft ? sidebarToggle : undefined}
             trailing={corner.topRight && !themeInStatus ? themeButton : undefined}
             status={themeInStatus === id ? themeButton : undefined}
+            backlinks={notes.backlinksFor(panes.get(id)?.file ?? null)}
+            {notes}
+            onbacklink={openBacklink}
+            onedit={(path, text) => {
+              for (const p of panes.values()) if (p.id !== id && p.file === path) views[p.id]?.liveUpdate(text)
+            }}
+            ontag={showTag}
             onfocus={() => (activeId = id)}
             onopen={(path, where, anchor) => openIn(path, where, anchor)}
             onloaded={(path) => onPaneLoaded(id, path)}
@@ -940,7 +1216,7 @@
               activeId = id
               void split(dir)
             }}
-            onclose={() => closePane(id)}
+            onclose={() => void closePane(id)}
           />
         </div>
       {/each}

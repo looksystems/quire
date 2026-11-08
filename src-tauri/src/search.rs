@@ -48,13 +48,13 @@ pub struct SearchResult {
     searched: u32,
 }
 
-fn utf16_len(s: &str) -> u32 {
+pub(crate) fn utf16_len(s: &str) -> u32 {
     s.encode_utf16().count() as u32
 }
 
 /// Cut a long line down to a window around its first match, on char boundaries.
 /// Returns the text plus the byte range of `line` it shows.
-fn snippet(line: &str, first: usize) -> (String, usize, usize) {
+pub(crate) fn snippet(line: &str, first: usize) -> (String, usize, usize) {
     if line.len() <= SNIPPET {
         return (line.to_string(), 0, line.len());
     }

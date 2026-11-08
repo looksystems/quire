@@ -13,16 +13,56 @@
     onopen: (path: string, e: MouseEvent) => void
     oncontext: (entry: Entry, e: MouseEvent) => void
     ondragfile: (path: string, e: PointerEvent) => void
+    /** Inline rename finished: the new name, or null if cancelled. */
+    onrename: (entry: Entry, name: string | null) => void
   }
 
-  let { entry, depth, tree, mdDirs, active, onopen, oncontext, ondragfile }: Props = $props()
+  let { entry, depth, tree, mdDirs, active, onopen, oncontext, ondragfile, onrename }: Props = $props()
+
+  const label = $derived(entry.is_dir ? entry.name : displayName(entry.name))
+  let done = false
+
+  /** Focus the field with the name (without extension) selected. */
+  function field(el: HTMLInputElement) {
+    done = false
+    el.focus()
+    el.setSelectionRange(0, el.value.length)
+  }
+  function finish(value: string | null) {
+    if (done) return
+    done = true
+    onrename(entry, value === null || value.trim() === label ? null : value)
+  }
 
   const open = $derived(tree.expanded.has(entry.path))
   const kids = $derived(
-    (tree.children.get(entry.path) ?? []).filter((e) => !e.is_dir || !mdDirs || mdDirs.has(e.path)),
+    (tree.children.get(entry.path) ?? []).filter((e) => !e.is_dir || !mdDirs || mdDirs.has(e.path) || tree.made.has(e.path)),
   )
 </script>
 
+{#if tree.renaming === entry.path}
+  <div class="tree-row renaming" class:dir={entry.is_dir} style:padding-left="{10 + depth * 14}px">
+    <span class="chev-space"></span>
+    <input
+      class="rename-input"
+      value={label}
+      use:field
+      spellcheck="false"
+      autocomplete="off"
+      aria-label="Name"
+      onkeydown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          finish(e.currentTarget.value)
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          finish(null)
+        }
+      }}
+      onblur={(e) => finish(e.currentTarget.value)}
+    />
+  </div>
+{:else}
 <button
   class="tree-row"
   class:active={active === entry.path}
@@ -64,12 +104,13 @@
       <path d="M6 8h4.5M6 10.5h4.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" />
     </svg>
   {/if}
-  <span class="name">{entry.is_dir ? entry.name : displayName(entry.name)}</span>
+  <span class="name">{label}</span>
 </button>
+{/if}
 
 {#if entry.is_dir && open}
   {#each kids as child (child.path)}
-    <TreeNode entry={child} depth={depth + 1} {tree} {mdDirs} {active} {onopen} {oncontext} {ondragfile} />
+    <TreeNode entry={child} depth={depth + 1} {tree} {mdDirs} {active} {onopen} {oncontext} {ondragfile} {onrename} />
   {:else}
     <div class="tree-empty" style:padding-left="{34 + depth * 14}px">Empty</div>
   {/each}

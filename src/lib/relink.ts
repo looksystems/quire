@@ -1,0 +1,73 @@
+/**
+ * Rewriting links when a note moves (rename), keeping each link's style:
+ * `[[Name#heading|alias]]` stays a wikilink (by name, or by path if it had one),
+ * `[text](../dir/Name.md#x)` stays a relative (or root-absolute) Markdown link.
+ */
+import { dirname, extname, isUnder, relative, stem } from './paths'
+
+const WIKI = /^(!?\[\[)([^\]|#\n]*)((?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\])$/
+const MD = /^(!?\[[^\]\n]*\]\(\s*)(<?)([^)\s>]+|[^)>]+(?=>))(>?)((?:\s+"[^"]*")?\s*\))$/
+
+/** Path from directory `from` to `to` (both absolute). */
+export function relPath(from: string, to: string): string {
+  const a = from.split('/').filter(Boolean)
+  const b = to.split('/').filter(Boolean)
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  const up = a.slice(i).map(() => '..')
+  return [...up, ...b.slice(i)].join('/') || '.'
+}
+
+/**
+ * The link markup pointing at `newPath` instead (it pointed at the note now at `newPath`),
+ * written from note `from`. Null if it doesn't need to change.
+ */
+export function retarget(
+  markup: string,
+  from: string,
+  newPath: string,
+  root: string | null,
+  /** How a wikilink target resolves (to check a bare name isn't taken by another note). */
+  resolve?: (target: string, from: string) => string | null,
+): string | null {
+  const w = WIKI.exec(markup)
+  if (w) {
+    const target = w[2]
+    const hadExt = !!extname(target)
+    const byPath = target.includes('/')
+    let next = byPath && root && isUnder(newPath, root) ? relative(root, newPath) : newPath.slice(newPath.lastIndexOf('/') + 1)
+    if (!hadExt) next = byPath ? next.replace(/\.[^./]+$/, '') : stem(newPath)
+    if (target.startsWith('/') && byPath) next = '/' + next
+    // Another note has that name: link by path so it can't be ambiguous.
+    if (!byPath && resolve && root && isUnder(newPath, root) && resolve(next, from) !== newPath) {
+      next = relative(root, newPath)
+      if (!hadExt) next = next.replace(/\.[^./]+$/, '')
+    }
+    return next === target.trim() ? null : w[1] + next + w[3]
+  }
+  const m = MD.exec(markup)
+  if (m) {
+    const raw = m[3]
+    const hash = raw.indexOf('#')
+    const anchor = hash >= 0 ? raw.slice(hash) : ''
+    const angled = m[2] === '<'
+    const absolute = raw.startsWith('/') && !!root && isUnder(newPath, root)
+    let path = absolute ? '/' + relative(root, newPath) : relPath(dirname(from), newPath)
+    const old = hash >= 0 ? raw.slice(0, hash) : raw
+    if (old.startsWith('./') && !path.startsWith('.')) path = './' + path
+    if (!extname(safeDecode(old))) path = path.replace(/\.(md|markdown)$/i, '')
+    // Unbracketed destinations can't contain spaces; keep the encoding style it had.
+    if (!angled) path = path.replace(/[%\s()#?<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
+    const next = path + anchor
+    return next === raw ? null : m[1] + m[2] + next + m[4] + m[5]
+  }
+  return null
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}

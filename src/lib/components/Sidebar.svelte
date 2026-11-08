@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Entry, LineMatch } from '../api'
   import type { SearchState } from '../search.svelte'
+  import type { TagCount } from '../notes.svelte'
   import SearchPanel from './SearchPanel.svelte'
   import type { FileIndexState, TreeState } from '../workspace.svelte'
   import { basename, displayName, relative } from '../paths'
@@ -27,9 +28,15 @@
     onheading: (id: string) => void
     onopenfolder: () => void
     search: SearchState
+    tags: TagCount[]
     onsearchopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
     /** Pointer down on a file row: may become a drag onto a pane. */
     ondragfile: (path: string, e: PointerEvent) => void
+    onrename: (entry: Entry, name: string | null) => void
+    /** New note in the folder's top level. */
+    onnewnote: () => void
+    /** Right-click on empty space in the tree. */
+    onrootcontext: (e: MouseEvent) => void
   }
 
   let {
@@ -45,15 +52,19 @@
     onheading,
     onopenfolder,
     search,
+    tags,
     onsearchopen,
     ondragfile,
+    onrename,
+    onnewnote,
+    onrootcontext,
   }: Props = $props()
 
   let filter = $state('')
 
   const rootEntries = $derived(
     tree.root
-      ? (tree.children.get(tree.root) ?? []).filter((e) => !e.is_dir || !index.mdDirs || index.mdDirs.has(e.path))
+      ? (tree.children.get(tree.root) ?? []).filter((e) => !e.is_dir || !index.mdDirs || index.mdDirs.has(e.path) || tree.made.has(e.path))
       : [],
   )
 
@@ -95,11 +106,26 @@
 
   {#if mode === 'files'}
     {#if tree.root}
-      <div class="folder-name" title={tree.root}>{basename(tree.root)}</div>
+      <div class="folder-row">
+        <div class="folder-name" title={tree.root}>{basename(tree.root)}</div>
+        <button class="icon-btn new-note" title="New note (⌥⌘N)" aria-label="New note" onclick={onnewnote}>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M9 1.75H4v12.5h8.25V5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /><path d="M8.1 7.2v4.6M5.8 9.5h4.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+        </button>
+      </div>
       <div class="filter">
         <input type="search" placeholder="Filter" bind:value={filter} spellcheck="false" autocomplete="off" />
       </div>
-      <div class="tree" role="tree">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="tree"
+        role="tree"
+        tabindex="-1"
+        oncontextmenu={(e) => {
+          if ((e.target as Element).closest('.tree-row')) return
+          e.preventDefault()
+          onrootcontext(e)
+        }}
+      >
         {#if filter.trim()}
           {#each filtered as f (f)}
             <button class="tree-row flat" class:active={activeFile === f} onclick={(e) => onopen(f, e)} title={f}
@@ -113,7 +139,7 @@
           {/each}
         {:else}
           {#each rootEntries as entry (entry.path)}
-            <TreeNode {entry} depth={0} {tree} mdDirs={index.mdDirs} active={activeFile} {onopen} {oncontext} {ondragfile} />
+            <TreeNode {entry} depth={0} {tree} mdDirs={index.mdDirs} active={activeFile} {onopen} {oncontext} {ondragfile} {onrename} />
           {:else}
             <div class="tree-empty">No markdown files</div>
           {/each}
@@ -127,7 +153,7 @@
     {/if}
   {:else if mode === 'search'}
     {#if tree.root}
-      <SearchPanel {search} root={tree.root} onopen={onsearchopen} />
+      <SearchPanel {search} {tags} root={tree.root} onopen={onsearchopen} />
     {:else}
       <div class="sidebar-empty"><p>Open a folder to search its notes</p><button class="btn" onclick={onopenfolder}>Open Folder…</button></div>
     {/if}

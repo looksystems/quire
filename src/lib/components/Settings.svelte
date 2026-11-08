@@ -132,6 +132,21 @@
   </section>
 
   <section>
+    <h2>Editing</h2>
+    <label class="check"><input type="checkbox" checked={s.autoSave} onchange={(e) => settings.set('autoSave', e.currentTarget.checked)} /> Save changes automatically</label>
+    <p class="hint">When off, save with File ▸ Save (⌘S); Quire asks before closing a note with unsaved changes.</p>
+    <div class="row">
+      <span class="label wide">Update links on rename</span>
+      <div class="segmented" role="radiogroup" aria-label="Update links on rename">
+        {#each [['ask', 'Ask'], ['always', 'Always'], ['never', 'Never']] as [id, text] (id)}
+          <button role="radio" aria-checked={s.updateLinks === id} class:on={s.updateLinks === id} onclick={() => settings.set('updateLinks', id as 'ask' | 'always' | 'never')}>{text}</button>
+        {/each}
+      </div>
+    </div>
+    <p class="hint">When you rename or move a note, links to it in other notes can be changed to the new name.</p>
+  </section>
+
+  <section>
     <h2>Links</h2>
     <div class="row">
       <span class="label wide">Link previews</span>

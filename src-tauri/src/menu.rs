@@ -36,11 +36,17 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let file = SubmenuBuilder::new(app, "File")
         .item(&item(app, "new_tab", "New Tab", Some("CmdOrCtrl+T"))?)
         .item(&item(app, "new_window", "New Window", Some("CmdOrCtrl+N"))?)
+        .item(&item(app, "new_note", "New Note", Some("CmdOrCtrl+Alt+N"))?)
+        .item(&item(app, "new_folder", "New Folder", None)?)
         .separator()
         .item(&item(app, "open_file", "Open File…", Some("CmdOrCtrl+O"))?)
         .item(&item(app, "open_folder", "Open Folder…", Some("CmdOrCtrl+Shift+O"))?)
         .item(&open_recent)
         .item(&item(app, "quick_open", "Quick Open…", Some("CmdOrCtrl+P"))?)
+        .separator()
+        .item(&item(app, "save", "Save", Some("CmdOrCtrl+S"))?)
+        .item(&item(app, "rename_note", "Rename…", None)?)
+        .item(&item(app, "trash_note", "Move to Trash", None)?)
         .separator()
         .item(&item(app, "export_pdf", "Export as PDF…", None)?)
         .item(&item(app, "export_html", "Export as HTML…", None)?)
@@ -54,9 +60,14 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .build()?;
 
     let edit = SubmenuBuilder::new(app, "Edit")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
         .copy()
         .item(&item(app, "copy_rich", "Copy Note as Rich Text", Some("CmdOrCtrl+Alt+Shift+C"))?)
         .item(&item(app, "copy_markdown", "Copy Note as Markdown", None)?)
+        .paste()
         .select_all()
         .separator()
         .item(&item(app, "find", "Find…", Some("CmdOrCtrl+F"))?)
@@ -92,7 +103,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item(app, "zoom_in", "Zoom In", Some("CmdOrCtrl+="))?)
         .item(&item(app, "zoom_out", "Zoom Out", Some("CmdOrCtrl+-"))?)
         .separator()
-        .item(&item(app, "toggle_source", "Show Markdown Source", Some("CmdOrCtrl+Alt+U"))?)
+        .item(&item(app, "toggle_source", "Edit Markdown", Some("CmdOrCtrl+Alt+U"))?)
+        .item(&item(app, "toggle_graph", "Graph View", Some("CmdOrCtrl+Alt+G"))?)
         .item(&item(app, "toggle_width", "Toggle Readable Width", Some("CmdOrCtrl+Alt+W"))?)
         .item(&preview::check_item(app)?)
         .item(&item(app, "toggle_hidden", "Show Hidden Files", Some("CmdOrCtrl+Shift+."))?)
@@ -184,8 +196,7 @@ pub fn handle(app: &AppHandle, id: &str) {
         return;
     }
     if id == "quit" {
-        crate::session::quitting(app);
-        app.exit(0);
+        crate::unsaved::quit(app);
         return;
     }
     if id == preview::MENU_ID {

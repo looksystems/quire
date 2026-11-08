@@ -28,6 +28,11 @@ mockIPC(
       case 'list_dir':
       case 'list_files':
       case 'read_text':
+      case 'create_note':
+      case 'create_folder':
+      case 'rename_path':
+      case 'trash_path':
+      case 'replace_in_lines':
       case 'resolve_path':
       case 'path_kind':
         return devfs(cmd, payload)
@@ -84,6 +89,8 @@ mockIPC(
         ;(window as any).__lastSession = payload.state
         localStorage.setItem('mock:session', JSON.stringify(payload.state))
         return null
+      case 'scan_notes':
+        return devfs('scan_notes', payload)
       case 'search_files':
         return devfs('search_files', payload)
       case 'get_link_previews_auto':
@@ -117,9 +124,17 @@ mockIPC(
         return null
       case 'print_window':
       case 'export_pdf':
-      case 'write_text_file':
         ;(window as any).__lastExport = { cmd, payload }
         return null
+      case 'write_text_file':
+        ;(window as any).__lastExport = { cmd, payload }
+        return devfs(cmd, payload)
+      case 'set_unsaved':
+        ;(window as any).__unsaved = payload.files
+        return null
+      case 'plugin:dialog|message':
+        ;(window as any).__lastMessage = payload
+        return (window as any).__nextMessage ?? 'Cancel'
       case 'plugin:dialog|save':
         return (window as any).__nextSave ?? null
       case 'quick_look_file':

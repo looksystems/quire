@@ -21,6 +21,10 @@ export interface Settings {
   closeLastPane: 'blank' | 'welcome'
   /** Check GitHub Releases for a new version once a day. */
   autoUpdate: boolean
+  /** Write edits to disk as you type, instead of on ⌘S. */
+  autoSave: boolean
+  /** After renaming a note, fix links to it in other notes. */
+  updateLinks: 'ask' | 'always' | 'never'
 }
 
 export const DEFAULTS: Settings = {
@@ -30,11 +34,13 @@ export const DEFAULTS: Settings = {
   width: 780,
   codeWrap: false,
   codeLineNumbers: false,
-  linkPreview: 'hover',
+  linkPreview: 'off',
   statusBar: true,
   restoreSession: true,
   closeLastPane: 'blank',
   autoUpdate: true,
+  autoSave: false,
+  updateLinks: 'ask',
 }
 
 export const FONT_STACKS: Record<DocFont, string> = {
@@ -52,6 +58,7 @@ function sanitize(raw: Record<string, unknown>): Settings {
   if (!(s.font in FONT_STACKS)) s.font = DEFAULTS.font
   if (s.closeLastPane !== 'blank' && s.closeLastPane !== 'welcome') s.closeLastPane = DEFAULTS.closeLastPane
   if (!['hover', 'quicklook', 'off'].includes(s.linkPreview)) s.linkPreview = DEFAULTS.linkPreview
+  if (!['ask', 'always', 'never'].includes(s.updateLinks)) s.updateLinks = DEFAULTS.updateLinks
   // Earlier versions had an on/off "hoverPreviews" switch.
   if (raw.linkPreview === undefined && raw.hoverPreviews === false) s.linkPreview = 'off'
   s.fontSize = Math.min(28, Math.max(11, s.fontSize))

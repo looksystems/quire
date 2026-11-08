@@ -133,7 +133,7 @@ export interface SessionState {
   root: string | null
   sidebar: { visible: boolean; mode: string }
   layout: import('./layout').LayoutNode
-  panes: Record<string, { file: string | null; scroll: number; source?: boolean }>
+  panes: Record<string, { file: string | null; scroll: number; source?: boolean; graph?: boolean }>
   active: string
 }
 
@@ -158,6 +158,14 @@ export const printWindow = () => invoke<void>('print_window')
 
 export const exportPdf = (path: string) => invoke<void>('export_pdf', { path })
 
+export const createNote = (dir: string, name?: string) => invoke<string>('create_note', { dir, name })
+export const createFolder = (dir: string) => invoke<string>('create_folder', { dir })
+export const renamePath = (path: string, name: string) => invoke<string>('rename_path', { path, name })
+export const replaceInLines = (edits: { path: string; line: number; old: string; new: string }[]) =>
+  invoke<string[]>('replace_in_lines', { edits })
+export const trashPath = (path: string) => invoke<void>('trash_path', { path })
+/** Notes in this window with unsaved edits (marks the window edited; closing/quitting asks). */
+export const setUnsaved = (files: string[]) => invoke<void>('set_unsaved', { files })
 export const writeTextFile = (path: string, contents: string) => invoke<void>('write_text_file', { path, contents })
 
 // ---------- default app ----------
@@ -178,3 +186,22 @@ export const makeDefaultApp = () => invoke<void>('make_default_app')
 export const checkForUpdates = () => invoke<void>('check_for_updates')
 
 export const appVersion = () => invoke<string>('app_version').catch(() => '')
+
+// ---------- links & tags index ----------
+
+export interface Mention {
+  /** Link target as written, or tag name (without #). */
+  value: string
+  line: number
+  text: string
+  start: number
+  end: number
+}
+
+export interface NoteMeta {
+  path: string
+  links: Mention[]
+  tags: Mention[]
+}
+
+export const scanNotes = (files: string[]) => invoke<NoteMeta[]>('scan_notes', { files })

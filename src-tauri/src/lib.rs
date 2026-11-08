@@ -1,14 +1,17 @@
 mod appearance;
 mod default_app;
 mod embed_host;
+mod fileops;
 mod fs;
 mod menu;
+mod notes;
 mod preview;
 mod print;
 mod recent;
 mod search;
 mod session;
 mod settings;
+mod unsaved;
 mod updates;
 mod watch;
 
@@ -305,6 +308,7 @@ pub fn run() {
         .manage(preview::PreviewCache::default())
         .manage(preview::OEmbedCache::default())
         .manage(session::Sessions::default())
+        .manage(unsaved::Unsaved::default())
         .setup(|app| {
             embed_host::start();
             app.manage(recent::RecentState(Mutex::new(recent::load(app.handle()))));
@@ -345,7 +349,14 @@ pub fn run() {
             print::export_pdf,
             print::write_text_file,
             search::search_files,
+            notes::scan_notes,
             session::save_session,
+            unsaved::set_unsaved,
+            fileops::create_note,
+            fileops::create_folder,
+            fileops::rename_path,
+            fileops::trash_path,
+            fileops::replace_in_lines,
             settings::get_settings,
             settings::set_setting,
             settings::open_settings,
@@ -396,10 +407,15 @@ pub fn run() {
                 let _ = create_window(app, None, None, None);
             }
         }
-        RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { .. }, .. } => {
-            session::forget(app, &label);
+        RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } => {
+            if unsaved::on_close_requested(app, &label) {
+                api.prevent_close();
+            } else {
+                session::forget(app, &label);
+            }
         }
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {
+            app.state::<unsaved::Unsaved>().0.lock().unwrap().remove(&label);
             let state = app.state::<AppState>();
             state.empty_windows.lock().unwrap().remove(&label);
             state.watchers.lock().unwrap().remove(&label);

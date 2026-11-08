@@ -1,0 +1,173 @@
+//! Creating, renaming and trashing notes and folders from the sidebar.
+
+use std::path::{Path, PathBuf};
+
+/// `base.ext`, or `base 2.ext`, `base 3.ext`… — the first name not taken in `dir`.
+fn unique(dir: &Path, base: &str, ext: &str) -> PathBuf {
+    let name = |n: u32| {
+        let stem = if n == 1 { base.to_string() } else { format!("{base} {n}") };
+        if ext.is_empty() { stem } else { format!("{stem}.{ext}") }
+    };
+    (1..).map(|n| dir.join(name(n))).find(|p| !p.exists()).unwrap()
+}
+
+fn check_name(name: &str) -> Result<&str, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("The name can’t be empty.".into());
+    }
+    if name.contains('/') || name.contains(':') {
+        return Err("Names can’t contain “/” or “:”.".into());
+    }
+    if name.starts_with('.') {
+        return Err("Names starting with “.” are hidden — choose another name.".into());
+    }
+    Ok(name)
+}
+
+/// A new empty note in `dir` ("Untitled.md", "Untitled 2.md", …), returning its path.
+#[tauri::command]
+pub fn create_note(dir: String, name: Option<String>) -> Result<String, String> {
+    let dir = Path::new(&dir);
+    let path = match name {
+        Some(n) => {
+            let n = check_name(&n)?;
+            let p = dir.join(if crate::fs::is_markdown(Path::new(n)) { n.to_string() } else { format!("{n}.md") });
+            if p.exists() {
+                return Err(format!("“{}” already exists.", p.file_name().unwrap().to_string_lossy()));
+            }
+            p
+        }
+        None => unique(dir, "Untitled", "md"),
+    };
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn create_folder(dir: String) -> Result<String, String> {
+    let path = unique(Path::new(&dir), "New Folder", "");
+    std::fs::create_dir(&path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Rename a file or folder in place. A note keeps its extension if the new name has none.
+#[tauri::command]
+pub fn rename_path(path: String, name: String) -> Result<String, String> {
+    let from = Path::new(&path);
+    let name = check_name(&name)?;
+    let parent = from.parent().ok_or("Can’t rename this item.")?;
+    let mut file = name.to_string();
+    if from.is_file() && Path::new(name).extension().is_none() {
+        if let Some(ext) = from.extension() {
+            file = format!("{name}.{}", ext.to_string_lossy());
+        }
+    }
+    let to = parent.join(&file);
+    if to == from {
+        return Ok(path);
+    }
+    // Only a change of case (same file on a case-insensitive disk) may "overwrite" itself.
+    let same_file = to.exists()
+        && std::fs::canonicalize(&to).ok() == std::fs::canonicalize(from).ok()
+        && to.to_string_lossy().to_lowercase() == from.to_string_lossy().to_lowercase();
+    if to.exists() && !same_file {
+        return Err(format!("“{file}” already exists."));
+    }
+    std::fs::rename(from, &to).map_err(|e| e.to_string())?;
+    Ok(to.to_string_lossy().into_owned())
+}
+
+/// Move to the Trash (recoverable from Finder).
+#[tauri::command]
+pub fn trash_path(path: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSFileManager, NSString, NSURL};
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path));
+        let fm = NSFileManager::defaultManager();
+        fm.trashItemAtURL_resultingItemURL_error(&url, None).map_err(|e| e.localizedDescription().to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let p = Path::new(&path);
+        if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }.map_err(|e| e.to_string())
+    }
+}
+
+/// Replace a link's markup on one line of a note.
+#[derive(serde::Deserialize)]
+pub struct LineEdit {
+    path: String,
+    /// 1-based.
+    line: usize,
+    old: String,
+    new: String,
+}
+
+/// Apply link edits (renaming a note). Returns the notes that changed.
+#[tauri::command]
+pub fn replace_in_lines(edits: Vec<LineEdit>) -> Result<Vec<String>, String> {
+    let mut by_file: std::collections::BTreeMap<String, Vec<LineEdit>> = Default::default();
+    for e in edits {
+        by_file.entry(e.path.clone()).or_default().push(e);
+    }
+    let mut changed = Vec::new();
+    for (path, edits) in by_file {
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+        let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+        let mut dirty = false;
+        for e in &edits {
+            if let Some(l) = lines.get_mut(e.line.wrapping_sub(1)) {
+                if !e.old.is_empty() && l.contains(&e.old) {
+                    *l = l.replace(&e.old, &e.new);
+                    dirty = true;
+                }
+            }
+        }
+        if dirty {
+            std::fs::write(&path, lines.join("\n")).map_err(|e| format!("{path}: {e}"))?;
+            changed.push(path);
+        }
+    }
+    Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn create_rename_unique() {
+        let dir = std::env::temp_dir().join(format!("quire-fileops-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let a = create_note(d.clone(), None).unwrap();
+        let b = create_note(d.clone(), None).unwrap();
+        assert!(a.ends_with("/Untitled.md") && b.ends_with("/Untitled 2.md"));
+        let r = rename_path(b.clone(), "Ideas".into()).unwrap();
+        assert!(r.ends_with("/Ideas.md"));
+        assert!(rename_path(r.clone(), "Untitled".into()).is_err());
+        assert!(rename_path(r.clone(), "a/b".into()).is_err());
+        let case = rename_path(r, "ideas".into()).unwrap();
+        assert!(case.ends_with("/ideas.md"));
+        assert!(create_note(d.clone(), Some("ideas".into())).is_err());
+        let f = create_folder(d.clone()).unwrap();
+        assert!(f.ends_with("/New Folder"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn replaces_links_on_lines() {
+        let dir = std::env::temp_dir().join(format!("quire-relink-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.md");
+        std::fs::write(&p, "x [[Old]]\r\ny [[Old]] and [[Old]]\nz [[Old]]").unwrap();
+        let path = p.to_string_lossy().to_string();
+        let e = |line| LineEdit { path: path.clone(), line, old: "[[Old]]".into(), new: "[[New]]".into() };
+        let changed = replace_in_lines(vec![e(2), e(3)]).unwrap();
+        assert_eq!(changed.len(), 1);
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "x [[Old]]\r\ny [[New]] and [[New]]\nz [[New]]");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
