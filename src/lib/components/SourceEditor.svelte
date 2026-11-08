@@ -42,7 +42,6 @@
     { tag: t.monospace, color: 'var(--ed-code)' },
     { tag: [t.processingInstruction, t.meta, t.contentSeparator], color: 'var(--ed-mark)' },
     { tag: t.quote, color: 'var(--fg-muted)' },
-    { tag: t.list, color: 'var(--ed-mark)' },
     { tag: [t.keyword, t.operator, t.modifier], color: 'var(--ed-keyword)' },
     { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--ed-string)' },
     { tag: [t.number, t.bool, t.atom, t.null], color: 'var(--ed-number)' },

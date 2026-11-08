@@ -29,7 +29,13 @@ fn end_prompt() {
 const SAVE: &str = "Save";
 const DONT_SAVE: &str = "Don’t Save";
 
+/// Notes' titles, as the windows show them (for the prompts).
+static TITLES: std::sync::LazyLock<Mutex<HashMap<String, String>>> = std::sync::LazyLock::new(Default::default);
+
 fn name(path: &str) -> String {
+    if let Some(t) = TITLES.lock().unwrap().get(path) {
+        return t.clone();
+    }
     let file = path.rsplit('/').next().unwrap_or(path);
     file.rsplit_once('.').map_or(file, |(stem, _)| stem).to_string()
 }
@@ -43,8 +49,14 @@ fn all(app: &AppHandle) -> Vec<(String, Vec<String>)> {
 }
 
 #[tauri::command]
-pub fn set_unsaved(app: AppHandle, window: WebviewWindow, files: Vec<String>) {
+pub fn set_unsaved(app: AppHandle, window: WebviewWindow, files: Vec<String>, titles: Option<Vec<String>>) {
     let edited = !files.is_empty();
+    if let Some(titles) = titles {
+        let mut known = TITLES.lock().unwrap();
+        for (f, t) in files.iter().zip(titles) {
+            known.insert(f.clone(), t);
+        }
+    }
     {
         let state = app.state::<Unsaved>();
         let mut map = state.0.lock().unwrap();

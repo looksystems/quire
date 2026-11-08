@@ -34,6 +34,14 @@ Feature: Opening a note or folder inside a bundle or repository
     Then nothing is offered
     And the open folder is "."
 
+  Scenario: Once the bundle has been opened, other folders in it open it too
+    Given the "okf" vault
+    When I open "metrics/churn-rate.md" from Finder
+    And I click "Open “okf”" in the offer
+    When I open "tables/orders.md" from Finder
+    Then nothing is offered
+    And the open folder is "."
+
   Scenario: Always opens the whole bundle from then on
     Given the "okf" vault
     When I open "metrics/churn-rate.md" from Finder

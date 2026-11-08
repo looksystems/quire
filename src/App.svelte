@@ -487,8 +487,12 @@
     if (found?.git && found.git !== base && isUnder(base, found.git) && found.git !== found.okf) options.push({ kind: 'repository', path: found.git })
     if (!options.length) return { folder: base, offer: [] }
     if (mode === 'always') return { folder: options[0].path, offer: [] }
-    const known = pref<Record<string, string>>(ROOT_CHOICE, {})[base]
+    const chosen = pref<Record<string, string>>(ROOT_CHOICE, {})
+    const known = chosen[base]
     if (known && (known === base || options.some((o) => o.path === known))) return { folder: known, offer: [] }
+    // A bundle or repository you've had open as the folder before opens for anything inside it.
+    const used = options.find((o) => chosen[o.path] === o.path)
+    if (used) return { folder: used.path, offer: [] }
     return { folder: base, offer: options }
   }
 
@@ -669,11 +673,13 @@
   }
 
   async function chooseMoveTarget(entry: Entry) {
-    const dir = await openDialog({ directory: true, defaultPath: root ?? dirname(entry.path), title: `Move “${entryName(entry)}” To`, canCreateDirectories: true })
+    const dir = await openDialog({ directory: true, defaultPath: root ?? dirname(entry.path), title: `Move “${shownName(entry)}” To`, canCreateDirectories: true })
     if (typeof dir === 'string') await moveEntry(entry, dir)
   }
 
   const entryName = (e: Entry) => (e.is_dir ? e.name : displayName(e.name))
+  /** As the sidebar shows it: a note's title (Settings › Reading), else its name. Renames show file names. */
+  const shownName = (e: Entry) => (e.is_dir ? e.name : titles.own(e.path))
   const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
   /** "12 files, including 3 hidden ones" / "2 hidden files". */
   const folderContents = ({ files, hidden }: { files: number; hidden: number }) =>
@@ -706,7 +712,7 @@
     // More than one file affected: moving several, or links in other notes changing (or breaking).
     if (stats.files > 1 || others.size > 0) {
       const target = verb === 'Rename' ? `“${entry.is_dir ? basename(to) : displayName(basename(to))}”` : `“${basename(dirname(to)) || dirname(to)}”`
-      const title = verb === 'Rename' ? `Rename “${entryName(entry)}” to ${target}?` : `Move “${entryName(entry)}” to ${target}?`
+      const title = verb === 'Rename' ? `Rename “${entryName(entry)}” to ${target}?` : `Move “${shownName(entry)}” to ${target}?`
       const files = new Set(edits.map((e) => e.path)).size
       const lines = [
         entry.is_dir && stats.files ? `The folder contains ${folderContents(stats)}.` : '',
@@ -736,7 +742,7 @@
     if (root && isUnder(real, root)) await tree.reveal(real)
     await refreshFiles()
     let applied: LineEdit[] = []
-    let msg = verb === 'Rename' ? `Renamed “${entryName(entry)}”` : `Moved “${entryName(entry)}” to “${basename(dirname(real))}”`
+    let msg = verb === 'Rename' ? `Renamed “${entryName(entry)}”` : `Moved “${shownName(entry)}” to “${basename(dirname(real))}”`
     if (update && edits.length) {
       try {
         await replaceInLines(edits)
@@ -1084,7 +1090,7 @@
         unsaved.length ? `Unsaved changes to ${unsaved.length === 1 ? `“${displayName(basename(unsaved[0]))}”` : plural(unsaved.length, 'note')} will be lost.` : '',
       ].filter(Boolean)
       const answer = await message(lines.join('\n\n'), {
-        title: `Move “${entryName(entry)}” to the Trash?`,
+        title: `Move “${shownName(entry)}” to the Trash?`,
         kind: 'warning',
         buttons: { ok: 'Move to Trash', cancel: 'Cancel' },
       })
@@ -1112,7 +1118,7 @@
         },
       })
     }
-    notify(`Moved “${entryName(entry)}” to the Trash`, !!trashed)
+    notify(`Moved “${shownName(entry)}” to the Trash`, !!trashed)
   }
 
   async function rootContext() {
@@ -1596,7 +1602,7 @@
     const key = files.join('\n')
     if (key === lastUnsaved) return
     lastUnsaved = key
-    void setUnsaved(files).catch(() => {})
+    void setUnsaved(files, files.map((f) => titles.own(f))).catch(() => {})
   })
 
   // ---------- session (restore windows, tabs, panes on launch) ----------
