@@ -12,8 +12,37 @@
     onopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
     /** All tags in the folder (shown while the search box is empty). */
     tags?: TagCount[]
+    /** Right-click on a tag. */
+    ontagmenu?: (tag: string, e: MouseEvent) => void
+    /** Rename a tag in every note (from the in-place field). */
+    onrenametag?: (from: string, to: string) => void
   }
-  let { search, root, onopen, tags = [] }: Props = $props()
+  let { search, root, onopen, tags = [], ontagmenu, onrenametag }: Props = $props()
+
+  let renameDone = false
+  /** Focus the tag field with the name selected. */
+  function tagField(el: HTMLInputElement) {
+    renameDone = false
+    el.focus()
+    el.select()
+  }
+  function finishRename(from: string, value: string | null) {
+    if (renameDone) return
+    renameDone = true
+    search.renamingTag = null
+    const to = value?.trim().replace(/^#/, '')
+    if (to && to !== from) onrenametag?.(from, to)
+  }
+  function renameKeys(e: KeyboardEvent & { currentTarget: HTMLInputElement }, from: string) {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      finishRename(from, e.currentTarget.value)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      finishRename(from, null)
+    }
+  }
 
   let input: HTMLInputElement | undefined = $state()
 
@@ -93,8 +122,19 @@
     <div class="search-status error">{search.error}</div>
   {:else if search.loading && !search.result}
     <div class="search-status">Searching…</div>
+  {:else if search.tag && search.renamingTag?.toLowerCase() === search.tag.toLowerCase()}
+    {@const from = search.renamingTag}
+    <div class="search-status tag-rename">
+      Rename #<input class="rename-input" value={from} use:tagField spellcheck="false" autocomplete="off" aria-label="New tag name"
+        onkeydown={(e) => renameKeys(e, from)} onblur={(e) => finishRename(from, e.currentTarget.value)} />
+    </div>
   {:else if summary}
-    <div class="search-status" class:dim={search.loading}>{summary}</div>
+    <div class="search-status" class:dim={search.loading}>
+      {summary}
+      {#if search.tag && search.result?.files.length && onrenametag}
+        <button class="link-btn" title="Rename this tag in every note" onclick={() => (search.renamingTag = search.tag)}>Rename…</button>
+      {/if}
+    </div>
   {/if}
 
   {#if !search.query.trim() && tags.length}
@@ -102,7 +142,16 @@
       <div class="tag-browser-head">Tags</div>
       <div class="tag-chips">
         {#each tags as t (t.tag)}
-          <button class="tag-chip" title="Notes tagged #{t.tag}" onclick={() => search.searchTag(t.tag)}>#{t.tag}<span>{t.count}</span></button>
+          {#if search.renamingTag === t.tag}
+            <span class="tag-chip renaming">#<input class="rename-input" value={t.tag} use:tagField spellcheck="false" autocomplete="off" aria-label="New tag name"
+              onkeydown={(e) => renameKeys(e, t.tag)} onblur={(e) => finishRename(t.tag, e.currentTarget.value)} /></span>
+          {:else}
+            <button class="tag-chip" title="Notes tagged #{t.tag} (right-click to rename)" onclick={() => search.searchTag(t.tag)}
+              oncontextmenu={(e) => {
+                e.preventDefault()
+                ontagmenu?.(t.tag, e)
+              }}>#{t.tag}<span>{t.count}</span></button>
+          {/if}
         {/each}
       </div>
     </div>

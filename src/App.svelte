@@ -55,9 +55,12 @@
     movePath,
     folderStats,
     trashPath,
+    putBack,
     replaceInLines,
   } from './lib/api'
-  import { mover, planEdits } from './lib/relink'
+  import { mover, planEdits, type LineEdit } from './lib/relink'
+  import { retargetHeading, type HeadingRename } from './lib/headings'
+  import { renameTagInText, validTag } from './lib/tags'
   import { PaneState, lastScroll, type OpenWhere } from './lib/pane.svelte'
   import {
     computeLayout,
@@ -138,12 +141,61 @@
   const search = new SearchState(() => index.markdownFiles, notes)
 
   // ---------- toast ----------
-  let toast = $state<string | null>(null)
+  let toast = $state<{ msg: string; undo: boolean } | null>(null)
   let toastTimer = 0
-  function notify(msg: string) {
-    toast = msg
+  /** Show a message; `undo` adds an Undo button for the step just pushed. */
+  function notify(msg: string, undo = false) {
+    toast = { msg, undo }
     clearTimeout(toastTimer)
-    toastTimer = window.setTimeout(() => (toast = null), 2600)
+    toastTimer = window.setTimeout(() => (toast = null), undo ? 6000 : 2600)
+  }
+
+  // ---------- undo for file operations ----------
+
+  /** A rename, move, trash or link rewrite that ⌘Z can take back (outside text fields). */
+  interface UndoStep {
+    /** "Rename", "Move to Trash"… for messages. */
+    label: string
+    undo: () => Promise<void>
+  }
+  const undoStack: UndoStep[] = []
+
+  function pushUndo(step: UndoStep) {
+    undoStack.push(step)
+    if (undoStack.length > 30) undoStack.shift()
+  }
+
+  async function undoLast() {
+    const step = undoStack.pop()
+    if (!step) return notify('Nothing to undo')
+    toast = null
+    try {
+      await step.undo()
+      await refreshFiles()
+      notify(`Undid ${step.label}`)
+    } catch (e) {
+      notify(`Couldn’t undo ${step.label}: ${e}`)
+    }
+  }
+
+  /** Put link edits back as they were (edits name each note's path; `map` gives where it is now). */
+  async function revertEdits(edits: LineEdit[], map: (p: string) => string = (p) => p) {
+    const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!))
+    const back = edits.map((e) => ({ path: map(e.path), line: e.line, old: e.new, new: e.old })).filter((e) => !dirty.has(e.path))
+    if (back.length) await replaceInLines(back)
+  }
+
+  /** Edit › Undo / Redo: typing in a field or the editor, otherwise the last file operation. */
+  async function undoRedo(dir: 'undo' | 'redo') {
+    const el = document.activeElement as HTMLElement | null
+    if (el?.closest('.cm-editor')) {
+      for (const id of order) if (views[id]?.editorHistory(dir)) return
+    }
+    if (el && (el.matches('input, textarea') || el.isContentEditable)) {
+      document.execCommand(dir)
+      return
+    }
+    if (dir === 'undo') await undoLast()
   }
 
   // ---------- print / export ----------
@@ -439,11 +491,12 @@
     return root
   }
 
+  /** After changing files: reload the tree, file index and link/tag index (waiting for all three). */
   async function refreshFiles() {
     await tree.refresh()
     if (root) {
       await index.load(root, tree.showHidden)
-      notes.schedule(index, root, 0)
+      await notes.build(index, root)
     }
   }
 
@@ -595,18 +648,146 @@
     moved(from, real)
     if (root && isUnder(real, root)) await tree.reveal(real)
     await refreshFiles()
-    if (!update || !edits.length) {
-      if (skipped && mode !== 'never') notify('Links in notes with unsaved changes weren’t updated')
-      return
+    let applied: LineEdit[] = []
+    let msg = verb === 'Rename' ? `Renamed “${entryName(entry)}”` : `Moved “${entryName(entry)}” to “${basename(dirname(real))}”`
+    if (update && edits.length) {
+      try {
+        await replaceInLines(edits)
+        applied = edits
+        await refreshFiles()
+        const files = new Set(edits.map((e) => e.path)).size
+        msg += ` and updated ${plural(edits.length, 'link')} in ${plural(files, 'note')}${skipped ? ` (${skipped} skipped: unsaved changes)` : ''}`
+      } catch (e) {
+        msg += `, but couldn’t update links: ${e}`
+      }
+    } else if (skipped && mode !== 'never') msg += ' (links in notes with unsaved changes weren’t updated)'
+    pushUndo({
+      label: verb === 'Rename' ? 'Rename' : 'Move',
+      undo: async () => {
+        if ((await pathKind(real)) === 'missing') throw `“${basename(real)}” is no longer there.`
+        if ((await pathKind(from)) !== 'missing') throw `“${basename(from)}” already exists.`
+        const back = dirname(real) === dirname(from) ? await renamePath(real, basename(from)) : await movePath(real, dirname(from))
+        moved(real, back)
+        await revertEdits(applied, mover(real, back))
+        if (root && isUnder(back, root)) await tree.reveal(back)
+      },
+    })
+    notify(msg, true)
+  }
+
+  /** Headings in `path` were renamed (on save): offer to fix links to them. */
+  async function headingRenamed(path: string, renames: HeadingRename[], own: { count: number; apply: () => Promise<void> }) {
+    const mode = settings.current.updateLinks
+    if (mode === 'never') return
+    const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file && p.file !== path).map((p) => p.file!))
+    const edits: LineEdit[] = []
+    let skipped = 0
+    for (const b of notes.backlinksFor(path)) {
+      const m = b.mention
+      if (m.end <= m.start) continue
+      const markup = m.text.slice(m.start, m.end)
+      const next = retargetHeading(markup, renames)
+      if (!next) continue
+      if (dirty.has(b.from)) skipped++
+      else if (!edits.some((e) => e.path === b.from && e.line === m.line && e.old === markup)) edits.push({ path: b.from, line: m.line, old: markup, new: next })
+    }
+    if (!edits.length && !own.count) return
+    const files = new Set(edits.map((e) => e.path)).size
+    // Other notes change: always ask. Only this note's own links: ask unless set to Always.
+    if (edits.length || mode === 'ask') {
+      const where = [edits.length ? `${plural(edits.length, 'link')} in ${plural(files, 'other note')}` : '', own.count ? `${plural(own.count, 'link')} in this note` : '']
+        .filter(Boolean)
+        .join(' and ')
+      const what = renames.length === 1 ? `“${renames[0].old}” is now “${renames[0].new}”.` : `Renamed: ${renames.map((r) => `“${r.old}” → “${r.new}”`).join(', ')}.`
+      const answer = await message(`${what} ${where} still point to the old ${renames.length === 1 ? 'heading' : 'headings'}.${skipped ? ` ${plural(skipped, 'link')} in notes with unsaved changes can’t be updated.` : ''}`, {
+        title: renames.length === 1 ? `Update links to “${renames[0].new}”?` : `Update links to ${renames.length} renamed headings?`,
+        kind: 'info',
+        buttons: { ok: 'Update Links', cancel: 'Don’t Update' },
+      })
+      if (answer !== 'Update Links' && answer !== 'Ok') return
     }
     try {
-      await replaceInLines(edits)
+      if (edits.length) await replaceInLines(edits)
+      await own.apply()
       await refreshFiles()
-      const files = new Set(edits.map((e) => e.path)).size
-      notify(`Updated ${plural(edits.length, 'link')} in ${plural(files, 'note')}${skipped ? ` (${skipped} skipped: unsaved changes)` : ''}`)
     } catch (e) {
-      notify(`Couldn’t update links: ${e}`)
+      return notify(`Couldn’t update links: ${e}`)
     }
+    // No ⌘Z for this: undoing the links alone would break them (the heading stays renamed).
+    // Renaming the heading back and saving offers to update them back.
+    notify(`Updated ${plural(edits.length + own.count, 'link')} to the renamed ${renames.length === 1 ? 'heading' : 'headings'}`)
+  }
+
+  // ---------- tags ----------
+
+  async function tagMenu(tag: string) {
+    const menu = await Menu.new({
+      items: [
+        { id: 'show', text: `Show Notes Tagged #${tag}`, action: () => search.searchTag(tag) },
+        { id: 'rename', text: 'Rename Tag…', action: () => (search.renamingTag = tag) },
+      ],
+    })
+    await menu.popup()
+  }
+
+  /** Rename `#from` (and tags nested under it) to `#to` in every note, asking first if several change. */
+  async function renameTag(from: string, to: string) {
+    if (!validTag(to)) return notify(`“#${to}” isn’t a valid tag — use letters, numbers, _ - and /`)
+    const result = notes.tagResult(from)
+    const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!))
+    const paths = result.files.map((f) => f.path)
+    const targets = paths.filter((p) => !dirty.has(p))
+    const skipped = paths.length - targets.length
+    if (!targets.length) return notify(skipped ? 'Save the notes with unsaved changes first' : `No notes are tagged #${from}`)
+    const key = (t: string) => t.toLowerCase()
+    const all = notes.tagCounts()
+    const nested = all.some((t) => key(t.tag).startsWith(key(from) + '/'))
+    const merge = key(to) !== key(from) && all.some((t) => key(t.tag) === key(to))
+    if (targets.length > 1) {
+      const lines = [
+        `${plural(result.total, 'use')} in ${plural(targets.length, 'note')} will change.`,
+        nested ? `Nested tags like #${from}/… become #${to}/….` : '',
+        merge ? `#${to} is already used, so the two tags will be merged.` : '',
+        skipped ? `${plural(skipped, 'note')} with unsaved changes won’t be changed.` : '',
+      ].filter(Boolean)
+      const answer = await message(lines.join(' '), {
+        title: `Rename #${from} to #${to}?`,
+        kind: 'info',
+        buttons: { ok: 'Rename', cancel: 'Cancel' },
+      })
+      if (answer !== 'Rename' && answer !== 'Ok') return
+    }
+    const changes: { path: string; before: string; after: string }[] = []
+    let count = 0
+    try {
+      for (const path of targets) {
+        const before = await readText(path)
+        const r = renameTagInText(before, from, to)
+        if (!r.count) continue
+        await writeTextFile(path, r.text)
+        changes.push({ path, before, after: r.text })
+        count += r.count
+      }
+    } catch (e) {
+      notify(`Couldn’t rename the tag: ${e}`)
+    }
+    await refreshFiles()
+    if (search.tag && key(search.tag) === key(from)) search.searchTag(to)
+    if (!changes.length) return
+    pushUndo({
+      label: 'Rename Tag',
+      undo: async () => {
+        let changed = 0
+        for (const c of changes) {
+          // Only put back notes nobody has edited since.
+          if ((await readText(c.path).catch(() => null)) === c.after) await writeTextFile(c.path, c.before)
+          else changed++
+        }
+        if (search.tag && key(search.tag) === key(to)) search.searchTag(from)
+        if (changed) throw `${plural(changed, 'note')} changed since and ${changed === 1 ? 'was' : 'were'} left as ${changed === 1 ? 'it is' : 'they are'}.`
+      },
+    })
+    notify(`Renamed #${from} to #${to} (${plural(count, 'use')} in ${plural(changes.length, 'note')})${skipped ? `; ${skipped} unsaved skipped` : ''}`, true)
   }
 
   function startRename(path: string) {
@@ -635,15 +816,29 @@
       })
       if (answer !== 'Move to Trash' && answer !== 'Ok') return
     }
+    let trashed: string | null
     try {
-      await trashPath(entry.path)
+      trashed = await trashPath(entry.path)
     } catch (e) {
       return notify(`Couldn’t move to the Trash: ${e}`)
     }
-    for (const id of order) if (hit(panes.get(id)?.file ?? null)) views[id]?.clear()
+    const reopen = order.filter((id) => hit(panes.get(id)?.file ?? null)).map((id) => [id, panes.get(id)!.file!] as const)
+    for (const [id] of reopen) views[id]?.clear()
     tree.made.delete(entry.path)
     await refreshFiles()
-    notify(`Moved “${entryName(entry)}” to the Trash`)
+    if (trashed) {
+      const from = trashed
+      pushUndo({
+        label: 'Move to Trash',
+        undo: async () => {
+          await putBack(from, entry.path)
+          if (root && isUnder(entry.path, root)) await tree.reveal(entry.path)
+          // Reopen what was showing, where the pane is still empty.
+          for (const [id, file] of reopen) if (panes.get(id) && !panes.get(id)!.file) await views[id]?.load(file)
+        },
+      })
+    }
+    notify(`Moved “${entryName(entry)}” to the Trash`, !!trashed)
   }
 
   async function rootContext() {
@@ -741,7 +936,10 @@
       case 'toggle_source':
         return view()?.toggleSource()
       case 'save':
-        return view()?.flushSave()
+        return view()?.save()
+      case 'undo':
+      case 'redo':
+        return undoRedo(id)
       case 'new_note':
         return newNote()
       case 'new_folder':
@@ -953,7 +1151,7 @@
   type Side = 'left' | 'right' | 'top' | 'bottom' | 'center'
   type DropZone = { pane: string; side: Side; rect: { left: number; top: number; width: number; height: number } }
   let panesEl: HTMLDivElement
-  let fileDrag = $state<{ path: string; x: number; y: number; zone: DropZone | null; folder: string | null } | null>(null)
+  let fileDrag = $state<{ path: string; x: number; y: number; zone: DropZone | null; folder: string | null; link: string | null } | null>(null)
 
   const SIDE_LABEL: Record<Side, string> = {
     center: 'Open here',
@@ -1021,8 +1219,11 @@
         springDir = folder
         if (folder && folder !== root && !tree.expanded.has(folder)) spring = window.setTimeout(() => tree.expanded.has(folder) || tree.toggle(folder), 700)
       }
-      const zone = folder || isDir ? null : zoneAt(ev.clientX, ev.clientY)
-      fileDrag = { path, x: ev.clientX, y: ev.clientY, zone, folder }
+      let zone = folder || isDir ? null : zoneAt(ev.clientX, ev.clientY)
+      // The middle of a note being edited: drop inserts a link there (edges still split).
+      const link = zone?.side === 'center' && !!views[zone.pane]?.dragOver(ev.clientX, ev.clientY) ? zone.pane : null
+      if (link) zone = null
+      fileDrag = { path, x: ev.clientX, y: ev.clientY, zone, folder, link }
     }
     const end = (drop: boolean) => {
       window.removeEventListener('pointermove', move)
@@ -1041,9 +1242,12 @@
       setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0)
       const zone = fileDrag?.zone
       const folder = fileDrag?.folder
+      const link = fileDrag?.link
+      const at = fileDrag ? [fileDrag.x, fileDrag.y] : [0, 0]
       fileDrag = null
       if (!drop) return
       if (folder) void moveEntry({ name: basename(path), path, is_dir: isDir }, folder)
+      else if (link) views[link]?.dropNoteLink(path, at[0], at[1])
       else if (zone) void dropFile(path, zone)
     }
     const up = () => end(true)
@@ -1175,7 +1379,7 @@
   // ---------- lifecycle ----------
 
   // Dev only: drive sidebar file operations from tests (their context menu is native).
-  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry }
+  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast }
 
   onMount(() => {
     const unlisten: Array<Promise<() => void>> = [
@@ -1283,6 +1487,8 @@
       {search}
       tags={notes.tagCounts()}
       onsearchopen={openSearchMatch}
+      ontagmenu={(tag) => void tagMenu(tag)}
+      onrenametag={(from, to) => void renameTag(from, to)}
       ondragfile={startFileDrag}
     />
     <div class="resizer" role="separator" aria-orientation="vertical" onpointerdown={startResize}></div>
@@ -1321,6 +1527,7 @@
             onedit={(path, text) => {
               for (const p of panes.values()) if (p.id !== id && p.file === path) views[p.id]?.liveUpdate(text)
             }}
+            onheadingrename={headingRenamed}
             ontag={showTag}
             onfocus={() => (activeId = id)}
             onopen={(path, where, anchor) => openIn(path, where, anchor)}
@@ -1383,12 +1590,15 @@
   {/if}
 
   {#if toast}
-    <div class="toast" role="status">{toast}</div>
+    <div class="toast" role="status">
+      {toast.msg}
+      {#if toast.undo}<button class="toast-action" onclick={() => void undoLast()}>Undo</button>{/if}
+    </div>
   {/if}
 
   {#if fileDrag}
     <div class="drag-ghost" style:left="{fileDrag.x}px" style:top="{fileDrag.y}px">
-      {isMarkdown(fileDrag.path) ? displayName(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest">→ {fileDrag.folder === root ? basename(root) : basename(fileDrag.folder)}</span>{/if}
+      {isMarkdown(fileDrag.path) ? displayName(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest">→ {fileDrag.folder === root ? basename(root) : basename(fileDrag.folder)}</span>{:else if fileDrag.link}<span class="drag-dest">Insert link</span>{/if}
     </div>
   {/if}
 

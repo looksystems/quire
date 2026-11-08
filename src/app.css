@@ -1257,6 +1257,17 @@ body.ql-preview .markdown-body {
 
 /* ---------- toast ---------- */
 
+.toast-action {
+  margin-left: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .toast {
   position: fixed;
   left: 50%;
@@ -1410,6 +1421,17 @@ body.ql-preview .markdown-body {
   color: var(--active-fg);
   font-size: 12px;
   cursor: default;
+}
+.tag-chip.renaming {
+  padding-right: 2px;
+}
+.tag-chip.renaming .rename-input,
+.tag-rename .rename-input {
+  width: 9em;
+  margin-left: 1px;
+}
+.search-status .link-btn {
+  margin-left: 8px;
 }
 .tag-chip span {
   font-size: 10.5px;

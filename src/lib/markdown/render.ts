@@ -13,6 +13,7 @@ import { tags, wikilinks } from './obsidian'
 import { linkEmbeds } from './embeds'
 import { highlight, prepareLanguages } from './highlight'
 import { dirname, join, safeDecode } from '../paths'
+import { slugify } from './slug'
 
 export interface RenderEnv {
   /** Absolute path of the document being rendered. */
@@ -27,14 +28,7 @@ export const DIAGRAM_LANGS = new Set(['mermaid', 'pele'])
 
 export const ID_PREFIX = 'user-content-'
 
-export function slugify(s: string): string {
-  return s
-    .trim()
-    .toLowerCase()
-    .replace(/<[^>]+>/g, '')
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/\s+/g, '-')
-}
+export { slugify } from './slug'
 
 const katexPlugin = ((katexPluginModule as unknown as { default?: unknown }).default ?? katexPluginModule) as (
   md: MarkdownIt,

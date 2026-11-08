@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { Compartment, EditorState } from '@codemirror/state'
   import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, rectangularSelection } from '@codemirror/view'
-  import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+  import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands'
   import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
   import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
   import { languages } from '@codemirror/language-data'
@@ -174,6 +174,15 @@
   }
 
   export const focus = () => view?.focus()
+
+  /** Edit › Undo / Redo while the editor has focus. */
+  export function undoRedo(dir: 'undo' | 'redo'): boolean {
+    if (!view) return false
+    ;(dir === 'undo' ? undo : redo)(view)
+    return true
+  }
+
+  export const hasFocus = () => !!view?.hasFocus
 
   /** Insert text at `at` (default: replacing the selection), leaving the cursor after it. */
   export function insert(md: string, at?: number, v = view) {

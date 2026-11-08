@@ -60,9 +60,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item(app, "close_window", "Close Window", Some("CmdOrCtrl+Shift+W"))?)
         .build()?;
 
+    // Undo/Redo go to the page: text fields and the editor undo typing as usual,
+    // anywhere else they undo the last rename, move or trash.
     let edit = SubmenuBuilder::new(app, "Edit")
-        .undo()
-        .redo()
+        .item(&item(app, "undo", "Undo", Some("CmdOrCtrl+Z"))?)
+        .item(&item(app, "redo", "Redo", Some("CmdOrCtrl+Shift+Z"))?)
         .separator()
         .cut()
         .copy()

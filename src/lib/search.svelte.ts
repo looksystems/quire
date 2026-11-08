@@ -30,6 +30,9 @@ export class SearchState {
     return TAG_QUERY.exec(this.query.trim())?.[1] ?? null
   }
 
+  /** A tag being renamed in place (its chip, or the tag results' heading, shows a field). */
+  renamingTag = $state<string | null>(null)
+
   /** Show notes with this tag. */
   searchTag(tag: string) {
     this.query = '#' + tag

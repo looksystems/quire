@@ -168,7 +168,9 @@ export const replaceInLines = (edits: { path: string; line: number; old: string;
   invoke<string[]>('replace_in_lines', { edits })
 export const saveAttachment = (dir: string, name: string, data: string) => invoke<string>('save_attachment', { dir, name, data })
 export const importAttachment = (src: string, dir: string) => invoke<string>('import_attachment', { src, dir })
-export const trashPath = (path: string) => invoke<void>('trash_path', { path })
+/** Returns where it went in the Trash (for undo), if known. */
+export const trashPath = (path: string) => invoke<string | null>('trash_path', { path })
+export const putBack = (from: string, to: string) => invoke<void>('put_back', { from, to })
 /** Notes in this window with unsaved edits (marks the window edited; closing/quitting asks). */
 export const setUnsaved = (files: string[]) => invoke<void>('set_unsaved', { files })
 export const writeTextFile = (path: string, contents: string) => invoke<void>('write_text_file', { path, contents })

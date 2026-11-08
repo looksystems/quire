@@ -7,6 +7,7 @@
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { fileModified, importAttachment, openLocal, pathKind, quickLookFile, readText, saveAttachment, writeTextFile } from '../api'
   import type { CompletionData } from '../editing'
+  import { headingRenames, headingsOf, renameSelfLinks, type HeadingRename } from '../headings'
   import { encodeDest, relPath } from '../relink'
   import SourceEditor from './SourceEditor.svelte'
   import QuickLook, { type QuickLookTarget } from './QuickLook.svelte'
@@ -39,6 +40,11 @@
     onbacklink?: (from: string, mention: Mention, e: MouseEvent) => void
     /** The note was edited in this pane (unsaved text, for live previews elsewhere). */
     onedit?: (path: string, text: string) => void
+    /**
+     * Headings in the saved note were renamed. `own` counts and rewrites the note's
+     * links to its own headings (`[[#Old]]`); the app handles links in other notes.
+     */
+    onheadingrename?: (path: string, renames: HeadingRename[], own: { count: number; apply: () => Promise<void> }) => Promise<void>
     ontag?: (tag: string) => void
     onfocus: () => void
     onopen: (path: string, where: OpenWhere, anchor?: string) => void
@@ -47,7 +53,7 @@
     onclose: () => void
   }
 
-  let { pane, root, index, zoom, readable, active, multiple, leading, trailing, status, backlinks = [], notes, onbacklink, onedit, ontag, onfocus, onopen, onloaded, onsplit, onclose }: Props =
+  let { pane, root, index, zoom, readable, active, multiple, leading, trailing, status, backlinks = [], notes, onbacklink, onedit, onheadingrename, ontag, onfocus, onopen, onloaded, onsplit, onclose }: Props =
     $props()
 
   let viewer: Viewer
@@ -133,6 +139,7 @@
         return
       }
       savedText = latestText = text
+      baseHeadings = headingsOf(text)
       editor?.setText(text)
     }
     if (text !== shownText) await showText(text)
@@ -207,7 +214,7 @@
     if (!pane.file) return
     const at = progress
     if (pane.source) {
-      if (settings.current.autoSave) await flushSave()
+      if (settings.current.autoSave && (await flushSave())) await checkHeadings()
       pane.source = false
       // Unsaved edits stay in the (hidden) editor; the preview shows them.
       if (!pane.dirty) editorText = null
@@ -291,6 +298,26 @@
     return out.length ? out.join('\n') : null
   }
 
+  /** Edit › Undo / Redo with focus in this pane's editor; false if it doesn't have focus. */
+  export function editorHistory(dir: 'undo' | 'redo'): boolean {
+    return !!editor?.hasFocus() && editor.undoRedo(dir)
+  }
+
+  /** `[[Name]]` for a note (by path if the name is taken), a Markdown link for anything else. */
+  function linkFor(path: string): string {
+    if (!isMarkdown(path)) return linkTo(path)
+    const name = stem(path)
+    if (!root || index.resolve(name, pane.file!, root) === path) return `[[${name}]]`
+    return `[[${relative(root, path).replace(/\.[^./]+$/, '')}]]`
+  }
+
+  /** A note dragged from the sidebar onto the editor: link to it where it's dropped. False if not over the editor. */
+  export function dropNoteLink(path: string, x: number, y: number): boolean {
+    if (!overEditor(x, y)) return false
+    editor!.insert(linkFor(path), editor!.posAt(x, y) ?? undefined)
+    return true
+  }
+
   /** Is a window point over this pane's editor? */
   function overEditor(x: number, y: number): boolean {
     if (!editor || !pane.source || pane.graph || !pane.file) return false
@@ -328,6 +355,7 @@
   }
 
   function startEditing(text: string) {
+    baseHeadings = headingsOf(text)
     savedText = latestText = text
     pane.dirty = false
     editorText = text
@@ -344,6 +372,38 @@
   }
 
   /** Write unsaved edits now (⌘S). False if that failed. */
+  /** Headings as last saved (or loaded), to notice renames on the next save. */
+  let baseHeadings: string[] = []
+
+  /** After a save: offer to fix links to headings that were renamed since the last one. */
+  async function checkHeadings() {
+    const path = pane.file
+    if (!path || editorText === null) return
+    const now = headingsOf(savedText)
+    const renames = headingRenames(baseHeadings, now)
+    baseHeadings = now
+    if (!renames.length || !onheadingrename) return
+    const own = renameSelfLinks(pane.dirty ? latestText : savedText, renames, stem(path))
+    await onheadingrename(path, renames, {
+      count: own.count,
+      apply: async () => {
+        if (!own.count || pane.file !== path) return
+        const fresh = renameSelfLinks(pane.dirty ? latestText : savedText, renames, stem(path)).text
+        const wasDirty = pane.dirty
+        if (editor) editor.setText(fresh)
+        else edited(fresh)
+        if (!wasDirty) await flushSave()
+      },
+    })
+  }
+
+  /** File › Save: write the note, then look for renamed headings. */
+  export async function save(): Promise<boolean> {
+    const ok = await flushSave()
+    if (ok) await checkHeadings()
+    return ok
+  }
+
   export async function flushSave(): Promise<boolean> {
     clearTimeout(saveTimer)
     const path = pane.file
@@ -388,13 +448,13 @@
    */
   export async function confirmLeave(): Promise<boolean> {
     if (!pane.dirty || !pane.file) return true
-    if (settings.current.autoSave) return flushSave()
+    if (settings.current.autoSave) return save()
     const answer = await message('Your changes will be lost if you don’t save them.', {
       title: `Do you want to save the changes you made to “${displayName(pane.file)}”?`,
       kind: 'warning',
       buttons: { yes: 'Save', no: 'Don’t Save', cancel: 'Cancel' },
     })
-    if (answer === 'Save' || answer === 'Yes') return flushSave()
+    if (answer === 'Save' || answer === 'Yes') return save()
     if (answer === 'Don’t Save' || answer === 'No') {
       discard()
       return true
@@ -761,7 +821,7 @@
           {zoom}
           lines={settings.current.codeLineNumbers}
           onchange={edited}
-          onsave={() => void flushSave()}
+          onsave={() => void save()}
           onprogress={(p) => (progress = p)}
           complete={completion}
           onfiles={saveFiles}
@@ -826,7 +886,7 @@
         {#if settings.current.autoSave}
           <span class="save-state" class:dirty={pane.dirty} title={pane.dirty ? 'Saving automatically' : 'All changes saved'}>{saving || pane.dirty ? 'Saving…' : 'Saved'}</span>
         {:else if pane.dirty}
-          <button class="status-link save-state dirty" title="Save (⌘S)" onclick={() => void flushSave()}>{saving ? 'Saving…' : 'Unsaved changes'}</button>
+          <button class="status-link save-state dirty" title="Save (⌘S)" onclick={() => void save()}>{saving ? 'Saving…' : 'Unsaved changes'}</button>
         {:else}
           <span class="save-state">Saved</span>
         {/if}

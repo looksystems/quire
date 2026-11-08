@@ -30,6 +30,8 @@
     search: SearchState
     tags: TagCount[]
     onsearchopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
+    ontagmenu?: (tag: string, e: MouseEvent) => void
+    onrenametag?: (from: string, to: string) => void
     /** Pointer down on a file row: may become a drag onto a pane. */
     ondragfile: (path: string, e: PointerEvent, isDir: boolean) => void
     onrename: (entry: Entry, name: string | null) => void
@@ -54,6 +56,8 @@
     search,
     tags,
     onsearchopen,
+    ontagmenu,
+    onrenametag,
     ondragfile,
     onrename,
     onnewnote,
@@ -154,7 +158,7 @@
     {/if}
   {:else if mode === 'search'}
     {#if tree.root}
-      <SearchPanel {search} {tags} root={tree.root} onopen={onsearchopen} />
+      <SearchPanel {search} {tags} root={tree.root} onopen={onsearchopen} {ontagmenu} {onrenametag} />
     {:else}
       <div class="sidebar-empty"><p>Open a folder to search its notes</p><button class="btn" onclick={onopenfolder}>Open Folder…</button></div>
     {/if}

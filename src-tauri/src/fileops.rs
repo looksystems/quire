@@ -182,21 +182,41 @@ pub fn import_attachment(src: String, dir: String) -> Result<String, String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Move to the Trash (recoverable from Finder).
+/// Move to the Trash (recoverable from Finder). Returns where it went in the Trash, if known.
 #[tauri::command]
-pub fn trash_path(path: String) -> Result<(), String> {
+pub fn trash_path(path: String) -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
+        use objc2::rc::Retained;
         use objc2_foundation::{NSFileManager, NSString, NSURL};
         let url = NSURL::fileURLWithPath(&NSString::from_str(&path));
         let fm = NSFileManager::defaultManager();
-        fm.trashItemAtURL_resultingItemURL_error(&url, None).map_err(|e| e.localizedDescription().to_string())
+        let mut out: Option<Retained<NSURL>> = None;
+        fm.trashItemAtURL_resultingItemURL_error(&url, Some(&mut out)).map_err(|e| e.localizedDescription().to_string())?;
+        Ok(out.and_then(|u| u.path()).map(|p| p.to_string()))
     }
     #[cfg(not(target_os = "macos"))]
     {
         let p = Path::new(&path);
-        if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }.map_err(|e| e.to_string())
+        if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }.map_err(|e| e.to_string())?;
+        Ok(None)
     }
+}
+
+/// Undo a trash: move `from` (in the Trash) back to `to`, if nothing has taken its place.
+#[tauri::command]
+pub fn put_back(from: String, to: String) -> Result<(), String> {
+    let (src, dest) = (Path::new(&from), Path::new(&to));
+    if !src.exists() {
+        return Err("It’s no longer in the Trash.".into());
+    }
+    if dest.exists() {
+        return Err(format!("“{}” already exists.", dest.file_name().unwrap_or_default().to_string_lossy()));
+    }
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(src, dest).map_err(|e| e.to_string())
 }
 
 /// Replace a link's markup on one line of a note.

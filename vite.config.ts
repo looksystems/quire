@@ -2,6 +2,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig, type Plugin } from 'vite'
 import fs from 'node:fs'
 import path from 'node:path'
+import os from 'node:os'
 
 const MD = /\.(md|markdown|mdown|mkdn?|mdx|mdwn)$/i
 
@@ -60,7 +61,20 @@ function devFs(): Plugin {
       fs.renameSync(p, to)
       return to
     },
-    trash_path: ({ path: p }) => (fs.rmSync(p, { recursive: true }), null),
+    // A pretend Trash in the temp folder, so undo can put things back.
+    trash_path: ({ path: p }) => {
+      const dir = path.join(os.tmpdir(), 'quire-dev-trash')
+      fs.mkdirSync(dir, { recursive: true })
+      const to = uniqueIn(dir, path.basename(p))
+      fs.renameSync(p, to)
+      return to
+    },
+    put_back: ({ from, to }) => {
+      if (!fs.existsSync(from)) throw 'It’s no longer in the Trash.'
+      if (fs.existsSync(to)) throw `“${path.basename(to)}” already exists.`
+      fs.renameSync(from, to)
+      return null
+    },
     save_attachment: ({ dir, name, data }) => {
       const p = uniqueIn(dir, name)
       fs.writeFileSync(p, Buffer.from(data, 'base64'))

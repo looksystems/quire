@@ -358,6 +358,7 @@ pub fn run() {
             fileops::move_path,
             fileops::folder_stats,
             fileops::trash_path,
+            fileops::put_back,
             fileops::replace_in_lines,
             fileops::save_attachment,
             fileops::import_attachment,
