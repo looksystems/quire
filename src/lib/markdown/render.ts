@@ -305,8 +305,10 @@ export async function renderMarkdown(src: string, env: RenderEnv): Promise<strin
   const okf = !!info?.type
   const renderEnv: Record<string, unknown> = { ...env, okfSources: new Map(info?.sources.filter((s) => s.id).map((s) => [s.id!, s])) }
   let html = md.render(body, renderEnv)
-  if (data && Object.keys(data).length) html = renderProperties(data, env, !okf) + html
-  if (okf) html = renderCard(info!) + html
+  // Under a card, Properties only when they hold more than the card already shows.
+  const extra = data ? Object.keys(data).some((k) => !CARD_KEYS.has(k)) : false
+  if (data && Object.keys(data).length && (!okf || extra)) html = renderProperties(data, env, !okf) + html
+  if (okf) html = renderCard(info!, env.docPath) + html
   const name = env.docPath.slice(env.docPath.lastIndexOf('/') + 1).toLowerCase()
   if (name === 'log.md') html = logTimeline(html)
   else if (name === 'index.md') html = indexEntries(html)
@@ -349,10 +351,20 @@ function renderSource(s: Source): string {
   return ` <span class="okf-source">Source: ${name}${meta ? ` <span class="okf-source-meta">(${meta})</span>` : ''}</span> `
 }
 
+/** Front-matter keys the concept card shows in full. */
+const CARD_KEYS = new Set(['type', 'title', 'description', 'status', 'resource'])
+
+/** A title from the file name when there's none (OKF §4.1): "monthly-recurring-revenue.md" → "Monthly recurring revenue". */
+function titleFromFile(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
+  const words = name.replace(/[-_]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : name
+}
+
 const TRUST_LABEL = { unverified: 'Unverified', 'machine-confirmed': 'Machine-confirmed', 'human-reviewed': 'Human-reviewed' } as const
 
 /** The summary at the top of an OKF concept: type, status, trust, freshness, what it describes. */
-function renderCard(i: NoteInfo): string {
+function renderCard(i: NoteInfo, path: string): string {
   const now = Date.now()
   const tier = trustTier(i)
   const stale = isStale(i, now)
@@ -384,7 +396,8 @@ function renderCard(i: NoteInfo): string {
         : stale
           ? `<div class="okf-banner" data-status="stale"><strong>Stale.</strong> Past its <code>stale_after</code> date (${esc(shortDate(i.staleAfter!))}); check it before relying on it.</div>`
           : ''
-  return `<section class="okf-card">${banner}<div class="okf-badges">${badges}</div>${i.title ? `<div class="okf-title">${esc(i.title)}</div>` : ''}${
+  const title = i.title ?? titleFromFile(path)
+  return `<section class="okf-card">${banner}<div class="okf-badges">${badges}</div><div class="okf-title"${i.title ? '' : ' title="From the file name (no title in the front matter)"'}>${esc(title)}</div>${
     i.description ? `<p class="okf-description">${esc(i.description)}</p>` : ''
   }${resource ? `<div class="okf-resource-row">${resource}</div>` : ''}${facts.length ? `<div class="okf-facts">${facts.join('<span class="okf-sep">·</span>')}</div>` : ''}</section>`
 }
