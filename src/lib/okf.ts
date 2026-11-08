@@ -161,3 +161,54 @@ export function indexMarkdown(notes: IndexEntry[], folders: IndexEntry[]): strin
 function encodeHref(href: string): string {
   return href.replace(/[%\s()<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
 }
+
+const ENTRY = /^\s*[*-]\s+\[([^\]]*)\]\(([^)\s]+)\)\s*(?:[-–—]\s*(.*))?$/
+
+/**
+ * Update an index.md with freshly generated listings, keeping what a person wrote:
+ * its front matter (`okf_version`), any introduction before the first list section,
+ * and descriptions for entries whose concept has none.
+ */
+export function mergeIndex(before: string | null, generated: string): string {
+  if (before === null) return generated
+  let front = ''
+  let body = before
+  const fm = /^---\n[\s\S]*?\n---[ \t]*\n/.exec(before)
+  if (fm) {
+    front = fm[0]
+    body = before.slice(fm[0].length)
+  }
+  const oldDesc = new Map<string, string>()
+  const oldTitle = new Map<string, string>()
+  for (const l of body.split('\n')) {
+    const m = ENTRY.exec(l)
+    if (!m) continue
+    oldTitle.set(m[2], m[1])
+    if (m[3]) oldDesc.set(m[2], m[3].trim())
+  }
+  const lines = generated.split('\n').map((l) => {
+    const m = ENTRY.exec(l)
+    if (!m) return l
+    const [, title, href, desc] = m
+    // Folders have no title of their own: keep the one a person gave them.
+    const folder = href.endsWith('/') || /(^|\/)index\.md$/i.test(href)
+    const t = folder && oldTitle.has(href) ? oldTitle.get(href)! : title
+    const d = desc ?? oldDesc.get(href)
+    return l.replace(/\[[^\]]*\]\([^)\s]+\)[\s\S]*$/, `[${t}](${href})${d ? ` - ${d}` : ''}`)
+  })
+  // The introduction: everything up to the first section that lists links.
+  const sections = body.split(/^(?=# )/m)
+  const intro: string[] = []
+  for (const s of sections) {
+    if (s.split('\n').some((l) => ENTRY.test(l))) break
+    intro.push(s)
+  }
+  const pre = intro.join('').trim()
+  // Sections that only point at non-concepts (log.md, web pages) aren't regenerated: keep them.
+  const kept = sections.slice(intro.length).filter((sec) => {
+    const hrefs = sec.split('\n').map((l) => ENTRY.exec(l)?.[2]).filter((h): h is string => !!h)
+    return hrefs.length > 0 && hrefs.every((h) => /(^|\/)log\.md$/i.test(h) || /^[a-z][a-z0-9+.-]*:/i.test(h))
+  })
+  const extra = kept.map((k) => k.trim()).join('\n\n')
+  return front + (pre ? pre + '\n\n' : '') + lines.join('\n').trimEnd() + '\n' + (extra ? '\n' + extra + '\n' : '')
+}

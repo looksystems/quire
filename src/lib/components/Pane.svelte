@@ -6,7 +6,7 @@
   import { message } from '@tauri-apps/plugin-dialog'
   import Viewer, { type LinkAction } from './Viewer.svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
-  import { fileModified, importAttachment, openLocal, pathKind, quickLookFile, readText, saveAttachment, writeTextFile } from '../api'
+  import { fileModified, importAttachment, openLocal, pathKind, quickLookFile, readText, saveAttachment, userName, writeTextFile } from '../api'
   import type { CompletionData } from '../editing'
   import { headingChanges, headingList, renameSelfLinks, type Heading, type HeadingChanges } from '../headings'
   import { encodeDest, relPath } from '../relink'
@@ -256,8 +256,52 @@
     tags: () => notes?.tagCounts() ?? [],
     docPath: () => pane.file,
     root: () => root,
-    resolve: (t) => (pane.file ? index.resolve(t, pane.file, root) : null),
+    // By name or path, else by title (`[[Monthly Revenue#…` in an OKF bundle).
+    resolve: (t) => (pane.file ? (index.resolve(t, pane.file, root) ?? index.markdownFiles.find((f) => titles.of(f).toLowerCase() === t.trim().toLowerCase()) ?? null) : null),
+    title: (p) => titles.of(p),
     read: readText,
+    markdownLink: markdownLinkTo,
+    types: () => notes?.typeCounts().map((t) => t.type) ?? [],
+    actor: () => okfActor(),
+  }
+
+  /** You, as an OKF actor: `human:<Settings name or account name>`. */
+  function okfActor(): string {
+    return `human:${settings.current.okfActor || account || 'me'}`
+  }
+  let account = ''
+  void userName().then((n) => (account = n))
+
+  /**
+   * Change the note's text through a command (Mark Verified…): in the editor when it's
+   * open (saved if it had no other edits), else on disk. Returns what changed.
+   */
+  export async function editText(fn: (text: string) => string): Promise<{ path: string; before: string; after: string; saved: boolean } | null> {
+    const path = pane.file
+    if (!path) return null
+    if (editorText !== null) {
+      const before = latestText
+      const after = fn(before)
+      if (after === before) return null
+      const wasDirty = pane.dirty
+      if (editor) editor.setText(after)
+      else edited(after)
+      if (!wasDirty) await flushSave()
+      return { path, before, after, saved: !wasDirty }
+    }
+    const before = await readText(path)
+    const after = fn(before)
+    if (after === before) return null
+    await writeTextFile(path, after)
+    await rerender()
+    return { path, before, after, saved: true }
+  }
+
+  /** Edit the note with the cursor at the end of a line (a new log entry). */
+  export async function editAtLine(line: number) {
+    if (!pane.source) await toggleSource()
+    await tick()
+    editor?.goToLine(line, true)
   }
 
   /** Markdown linking the current note to `path` (an image is embedded). */
@@ -305,8 +349,31 @@
   }
 
   /** `[[Name]]` for a note (by path if the name is taken), a Markdown link for anything else. */
+  /** Markdown links instead of wikilinks here (Settings › Editing › Insert links as; OKF bundles have no wikilinks). */
+  function markdownLinks(): boolean {
+    const style = settings.current.linkStyle
+    return style === 'markdown' || (style === 'auto' && !!pane.file && !!notes?.isOkf(pane.file, root))
+  }
+
+  /**
+   * `[Title](/path.md#anchor)` from the OKF bundle's top (the spec's recommended form),
+   * or relative outside a bundle; null when wikilinks are wanted.
+   */
+  function markdownLinkTo(path: string, anchor?: string, text?: string): string | null {
+    if (!pane.file || !markdownLinks()) return null
+    const label0 = (text ?? titles.of(path)).replace(/([[\]])/g, '\\$1')
+    if (path === pane.file && anchor) return `[${label0}](#${anchor})`
+    const okf = !!notes?.isOkf(pane.file, root)
+    const bundle = okf ? notes?.bundleRoot(pane.file, root) : null
+    const dest = bundle && isUnder(path, bundle) ? '/' + relative(bundle, path) : relPath(dirname(pane.file), path)
+    const label = (text ?? titles.of(path)).replace(/([[\]])/g, '\\$1')
+    return `[${label}](${encodeDest(dest)}${anchor ? '#' + anchor : ''})`
+  }
+
   function linkFor(path: string): string {
     if (!isMarkdown(path)) return linkTo(path)
+    const md = markdownLinkTo(path)
+    if (md) return md
     const name = stem(path)
     if (!root || index.resolve(name, pane.file!, root) === path) return `[[${name}]]`
     return `[[${relative(root, path).replace(/\.[^./]+$/, '')}]]`

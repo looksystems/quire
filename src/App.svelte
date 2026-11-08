@@ -13,10 +13,13 @@
   import { SearchState } from './lib/search.svelte'
   import { NoteIndexState, linkLabel } from './lib/notes.svelte'
   import { titles } from './lib/titles.svelte'
-  import { indexMarkdown, isIndex, isLog } from './lib/okf'
+  import { indexMarkdown, isIndex, isLog, mergeIndex } from './lib/okf'
   import { settings } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
   import QuickOpen from './lib/components/QuickOpen.svelte'
+  import NewConcept from './lib/components/NewConcept.svelte'
+  import ChangesPreview, { type FileChange } from './lib/components/ChangesPreview.svelte'
+  import { addLogEntry, addVerified, conceptTemplate, nowIso, setField } from './lib/frontmatter'
   import Welcome from './lib/components/Welcome.svelte'
   import { listen } from '@tauri-apps/api/event'
   import ThemeButton from './lib/components/ThemeButton.svelte'
@@ -59,8 +62,9 @@
     trashPath,
     putBack,
     replaceInLines,
+    userName,
   } from './lib/api'
-  import { mover, planEdits, type LineEdit } from './lib/relink'
+  import { encodeDest, mover, planEdits, type LineEdit } from './lib/relink'
   import { retargetHeading, type HeadingChanges } from './lib/headings'
   import { renameTagInText, validTag } from './lib/tags'
   import { PaneState, lastScroll, type OpenWhere } from './lib/pane.svelte'
@@ -78,7 +82,7 @@
     type LayoutNode,
   } from './lib/layout'
   import { FileIndexState, TreeState } from './lib/workspace.svelte'
-  import { MD_EXTS, basename, dirname, displayName, isMarkdown, isUnder, join } from './lib/paths'
+  import { MD_EXTS, basename, dirname, displayName, isMarkdown, isUnder, join, relative } from './lib/paths'
 
   const win = getCurrentWebviewWindow()
 
@@ -725,7 +729,7 @@
   // ---------- OKF: folder overviews ----------
 
   /** A folder's notes (grouped by type, with descriptions) and subfolders, as index.md Markdown (OKF §8). */
-  function folderIndex(dir: string): string {
+  function folderIndex(dir: string, allIndexed = false): string {
     const files = index.markdownFiles
     const entries = files
       .filter((f) => dirname(f) === dir && !isIndex(f) && !isLog(f))
@@ -736,7 +740,8 @@
     const subdirs = new Set(files.filter((f) => isUnder(f, dir) && dirname(f) !== dir).map((f) => f.slice(dir.length + 1).split('/')[0]))
     const folders = [...subdirs].map((name) => {
       const idx = files.find((f) => dirname(f) === join(dir, name) && isIndex(f))
-      return { href: idx ? `${name}/index.md` : `${name}/`, title: name }
+      // When every folder is getting an index.md (Update index.md Files), link to it.
+      return { href: idx || allIndexed ? `${name}/index.md` : `${name}/`, title: name }
     })
     return indexMarkdown(entries, folders)
   }
@@ -746,6 +751,164 @@
     const idx = index.markdownFiles.find((f) => dirname(f) === dir && isIndex(f))
     if (idx) return void view().load(idx)
     view().showOverview(dir, folderIndex(dir))
+  }
+
+  // ---------- OKF: writing concepts ----------
+
+  let newConceptDir = $state<string | null>(null)
+  let changesPreview = $state<{ title: string; message: string; files: FileChange[]; applyLabel: string; apply: () => Promise<void> } | null>(null)
+  let account = ''
+  void userName().then((n) => (account = n))
+  /** You, as an OKF actor (Settings › Editing › Your OKF name). */
+  const okfActor = () => `human:${settings.current.okfActor || account || 'me'}`
+
+  /** Change the active note's front matter (Mark Verified…), with ⌘Z when it was saved. */
+  async function okfEdit(label: string, fn: (text: string) => string) {
+    if (!active.file || !isMarkdown(active.file)) return notify('Open a note first')
+    const r = await view()?.editText(fn)
+    if (!r) return notify('Nothing to change')
+    await refreshFiles()
+    if (r.saved) {
+      pushUndo({
+        label,
+        undo: async () => {
+          if ((await readText(r.path)) !== r.after) throw 'the note has changed since.'
+          await writeTextFile(r.path, r.before)
+          for (const p of panes.values()) if (p.file === r.path) await views[p.id]?.rerender()
+        },
+      })
+    }
+    notify(`${label}: “${titles.of(r.path)}”${r.saved ? '' : ' (save to keep it)'}`, r.saved)
+  }
+
+  const markVerified = () => okfEdit('Mark Verified', (t) => addVerified(t, okfActor(), nowIso()))
+  const markStatus = (status: 'stable' | 'draft' | 'deprecated') =>
+    okfEdit(`Mark ${status[0].toUpperCase()}${status.slice(1)}`, (t) => setField(t, 'status', status))
+
+  /** Add a dated entry to the nearest log.md (up to the bundle's top), linking the active note, and edit it. */
+  async function logEntry() {
+    const file = active.file
+    if (!file || !root || !isUnder(file, root)) return notify('Open a note in the folder first')
+    const bundle = notes.bundleRoot(file, root) ?? root
+    let log: string | null = null
+    for (let d = dirname(file); ; d = dirname(d)) {
+      if (index.files.includes(join(d, 'log.md'))) {
+        log = join(d, 'log.md')
+        break
+      }
+      if (d === bundle || !isUnder(d, bundle) || d === dirname(d)) break
+    }
+    const path = log ?? join(bundle, 'log.md')
+    if ([...panes.values()].some((p) => p.file === path && p.dirty)) return notify('Save the log first')
+    const before = log ? await readText(path) : null
+    const link = file === path ? '' : ` [${titles.of(file).replace(/([[\]])/g, '\\$1')}](${encodeDest('/' + relative(bundle, file))})`
+    const { text, line } = addLogEntry(before ?? '', `* **Update**:${link} `)
+    try {
+      await writeTextFile(path, text)
+    } catch (e) {
+      return notify(`Couldn’t write the log: ${e}`)
+    }
+    await refreshFiles()
+    pushUndo({
+      label: 'Add Log Entry',
+      undo: async () => {
+        if ((await readText(path)) !== text) throw 'the log has changed since.'
+        if (before === null) await trashPath(path)
+        else await writeTextFile(path, before)
+      },
+    })
+    await view().load(path)
+    await view().editAtLine(line)
+  }
+
+  /** File-name form of a title: lowercase, hyphenated (the convention in OKF bundles). */
+  const slugName = (title: string) =>
+    title
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'concept'
+
+  async function createConcept(c: { type: string; title: string; description: string; tags: string[] }): Promise<string | null> {
+    const dir = newConceptDir
+    if (!dir) return null
+    let path: string
+    try {
+      path = await createNote(dir, slugName(c.title))
+    } catch (e) {
+      return String(e)
+    }
+    const text = conceptTemplate({ ...c, actor: okfActor() })
+    await writeTextFile(path, text)
+    newConceptDir = null
+    if (root && isUnder(path, root)) await tree.reveal(path)
+    await refreshFiles()
+    await view().load(path)
+    await view().editAtLine(text.split('\n').length)
+    return null
+  }
+
+  /** Every folder in a bundle that holds notes (at any depth below it). */
+  function bundleFolders(bundle: string): string[] {
+    const dirs = new Set<string>()
+    for (const f of index.markdownFiles) {
+      if (!isUnder(f, bundle) || f === bundle) continue
+      for (let d = dirname(f); isUnder(d, bundle); d = dirname(d)) {
+        dirs.add(d)
+        if (d === bundle) break
+      }
+    }
+    return [...dirs].sort()
+  }
+
+  /** Regenerate the bundle's index.md files (OKF §8), after showing what would change. */
+  async function updateIndexes() {
+    const file = active.file
+    const bundle = file && root && isUnder(file, root) ? (notes.bundleRoot(file, root) ?? root) : root
+    if (!bundle) return notify('Open a folder first')
+    if ([...panes.values()].some((p) => p.dirty && p.file && isIndex(p.file))) return notify('Save the index.md you’re editing first')
+    const files: FileChange[] = []
+    for (const dir of bundleFolders(bundle)) {
+      const path = join(dir, 'index.md')
+      const before = index.files.includes(path) ? await readText(path) : null
+      const after = mergeIndex(before, folderIndex(dir, true))
+      if (after !== before) files.push({ path, label: relative(root, path), before, after })
+    }
+    if (!files.length) return notify('Every index.md is up to date')
+    changesPreview = {
+      title: `Update ${plural(files.length, 'index.md file')}?`,
+      message: `Each folder in “${basename(bundle)}” gets an index.md listing its concepts by type, with their descriptions, and its subfolders. Front matter, any introduction above the lists, and descriptions you wrote are kept.`,
+      files,
+      applyLabel: `Update ${plural(files.length, 'File')}`,
+      apply: async () => {
+        changesPreview = null
+        const done: FileChange[] = []
+        try {
+          for (const f of files) {
+            await writeTextFile(f.path, f.after)
+            done.push(f)
+          }
+        } catch (e) {
+          notify(`Couldn’t write ${done.length ? 'all of them' : 'the files'}: ${e}`)
+        }
+        await refreshFiles()
+        if (!done.length) return
+        pushUndo({
+          label: 'Update index.md Files',
+          undo: async () => {
+            let changed = 0
+            for (const f of done) {
+              if ((await readText(f.path).catch(() => null)) !== f.after) changed++
+              else if (f.before === null) await trashPath(f.path)
+              else await writeTextFile(f.path, f.before)
+            }
+            if (changed) throw `${plural(changed, 'file')} changed since and ${changed === 1 ? 'was' : 'were'} left alone.`
+          },
+        })
+        notify(`Updated ${plural(done.length, 'index.md file')}`, true)
+      },
+    }
   }
 
   // ---------- tags ----------
@@ -893,6 +1056,7 @@
       ...(entry.is_dir
         ? [
             { id: 'new', text: 'New Note in Folder', action: () => newNote(entry.path) },
+            { id: 'concept', text: 'New Concept…', action: () => (newConceptDir = entry.path) },
             { id: 'folder', text: 'New Folder', action: () => newFolder(entry.path) },
           ]
         : [{ id: 'new', text: 'New Note', action: () => newNote(dirname(entry.path)) }]),
@@ -980,6 +1144,22 @@
       case 'rename_note':
         if (active.file) startRename(active.file)
         return
+      case 'new_concept':
+        newConceptDir = newNoteDir()
+        if (!newConceptDir) notify('Open a folder first')
+        return
+      case 'okf_verify':
+        return markVerified()
+      case 'okf_stable':
+        return markStatus('stable')
+      case 'okf_draft':
+        return markStatus('draft')
+      case 'okf_deprecated':
+        return markStatus('deprecated')
+      case 'okf_log':
+        return logEntry()
+      case 'okf_index':
+        return updateIndexes()
       case 'move_note':
         if (active.file) await chooseMoveTarget({ name: basename(active.file), path: active.file, is_dir: false })
         return
@@ -1094,7 +1274,7 @@
     'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
     'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
     'show_files', 'show_outline', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'toggle_hidden', 'reload',
-    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
+    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'new_concept', 'okf_verify', 'okf_stable', 'okf_draft', 'okf_deprecated', 'okf_log', 'okf_index', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
   ])
 
   function paletteCommands(): PaletteCommand[] {
@@ -1118,6 +1298,13 @@
       c('File', 'new_folder', 'New Folder'),
       c('File', 'rename_note', 'Rename Note…'),
       c('File', 'move_note', 'Move Note To…'),
+      c('Concept', 'new_concept', 'New Concept…'),
+      c('Concept', 'okf_verify', 'Mark Verified'),
+      c('Concept', 'okf_stable', 'Mark Stable'),
+      c('Concept', 'okf_draft', 'Mark Draft'),
+      c('Concept', 'okf_deprecated', 'Mark Deprecated'),
+      c('Concept', 'okf_log', 'Add Log Entry'),
+      c('Concept', 'okf_index', 'Update index.md Files…'),
       c('File', 'trash_note', 'Move Note to Trash'),
       c('File', 'print', 'Print…', '⌘P'),
       c('File', 'export_pdf', 'Export as PDF…'),
@@ -1415,7 +1602,7 @@
   titles.lookup = (p) => (settings.current.noteTitles ? notes.info(p)?.title : undefined)
 
   // Dev only: drive sidebar file operations from tests (their context menu is native).
-  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast, showOverview, folderIndex }
+  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast, showOverview, folderIndex, updateIndexes }
 
   onMount(() => {
     const unlisten: Array<Promise<() => void>> = [
@@ -1610,6 +1797,19 @@
       />
     {/if}
   </main>
+
+  {#if newConceptDir}
+    <NewConcept
+      types={notes.typeCounts().map((t) => t.type)}
+      folder={root ? relative(root, newConceptDir) || basename(root) : basename(newConceptDir)}
+      actor={okfActor()}
+      oncreate={createConcept}
+      onclose={() => (newConceptDir = null)}
+    />
+  {/if}
+  {#if changesPreview}
+    <ChangesPreview {...changesPreview} onapply={() => void changesPreview?.apply()} onclose={() => (changesPreview = null)} />
+  {/if}
 
   {#if quickOpen}
     <QuickOpen

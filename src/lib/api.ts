@@ -192,6 +192,7 @@ export const makeDefaultApp = () => invoke<void>('make_default_app')
 
 export const checkForUpdates = () => invoke<void>('check_for_updates')
 
+export const userName = () => invoke<string>('user_name').catch(() => '')
 export const appVersion = () => invoke<string>('app_version').catch(() => '')
 
 // ---------- links & tags index ----------

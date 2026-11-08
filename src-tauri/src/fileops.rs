@@ -148,6 +148,12 @@ pub fn folder_stats(path: String) -> FolderStats {
     out
 }
 
+/// The macOS account name (a default for the OKF `human:<id>` actor).
+#[tauri::command]
+pub fn user_name() -> String {
+    std::env::var("USER").unwrap_or_default()
+}
+
 /// A file name safe to create: no path separators, not hidden; split into stem and extension.
 fn file_parts(name: &str) -> (String, String) {
     let clean: String = name.trim().chars().map(|c| if c == '/' || c == ':' { '-' } else { c }).collect();

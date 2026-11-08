@@ -118,6 +118,8 @@ mockIPC(
           theme_color: '#1e2327',
         }
       }
+      case 'user_name':
+        return 'tester'
       case 'app_version':
         return '0.1.0'
       case 'check_for_updates':

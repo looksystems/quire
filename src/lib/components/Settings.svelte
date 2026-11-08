@@ -12,6 +12,7 @@
     makeDefaultApp,
     setAppearance,
     setLinkPreviewsAuto,
+    userName,
     type Appearance,
     type DefaultAppStatus,
   } from '../api'
@@ -22,6 +23,7 @@
   let linkPreviews = $state(false)
   let defaultApp = $state<DefaultAppStatus | null>(null)
   let version = $state('')
+  let account = $state('')
   let defaultError = $state<string | null>(null)
 
   async function makeDefault() {
@@ -40,6 +42,7 @@
     void getLinkPreviewsAuto().then((v) => (linkPreviews = v))
     void defaultAppStatus().then((d) => (defaultApp = d))
     void appVersion().then((v) => (version = v))
+    void userName().then((v) => (account = v))
     const win = getCurrentWebviewWindow()
     const un = [
       listen<Appearance>('appearance-changed', (e) => {
@@ -145,6 +148,21 @@
         {/each}
       </div>
     </div>
+    <div class="row">
+      <span class="label wide">Insert links as</span>
+      <div class="segmented" role="radiogroup" aria-label="Insert links as">
+        {#each [['auto', 'Automatic'], ['wikilink', '[[Wikilinks]]'], ['markdown', '[Markdown](…)']] as [id, text] (id)}
+          <button role="radio" aria-checked={s.linkStyle === id} class:on={s.linkStyle === id} onclick={() => settings.set('linkStyle', id as 'auto' | 'wikilink' | 'markdown')}>{text}</button>
+        {/each}
+      </div>
+    </div>
+    <p class="hint">For link completion after <code>[[</code> and notes dragged into the editor. Automatic uses Markdown links from the bundle's top (<code>[Title](/path.md)</code>) in Open Knowledge Format bundles, which have no wikilinks, and wikilinks elsewhere.</p>
+    <label class="row">
+      <span class="label wide">Your OKF name</span>
+      <input class="text-input" type="text" placeholder={account || 'your-name'} value={s.okfActor} spellcheck="false" autocomplete="off"
+        onchange={(e) => settings.set('okfActor', e.currentTarget.value)} />
+    </label>
+    <p class="hint">Recorded as <code>human:{s.okfActor || account || 'your-name'}</code> when you create a concept or mark one verified.</p>
     <p class="hint">When you rename or move a note or folder, links to it in other notes (and relative links inside it) can be changed to match. Quire always asks before changing more than one file.</p>
   </section>
 
@@ -298,5 +316,15 @@
   }
   .label.wide {
     width: 150px;
+  }
+  .text-input {
+    flex: 1;
+    max-width: 260px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
   }
 </style>

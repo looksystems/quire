@@ -8,7 +8,7 @@
   import { languages } from '@codemirror/language-data'
   import { findNext as cmFindNext, findPrevious, highlightSelectionMatches, openSearchPanel, closeSearchPanel, searchPanelOpen, search, searchKeymap } from '@codemirror/search'
   import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
-  import { insertLink, tagSource, toggleMark, wikilinkSource, type CompletionData } from '../editing'
+  import { frontMatterSource, insertLink, tagSource, toggleMark, wikilinkSource, type CompletionData } from '../editing'
   import { tags as t } from '@lezer/highlight'
 
   interface Props {
@@ -97,7 +97,7 @@
         syntaxHighlighting(highlight),
         theme,
         autocompletion({
-          override: complete ? [wikilinkSource(complete), tagSource(complete)] : [],
+          override: complete ? [frontMatterSource(complete), wikilinkSource(complete), tagSource(complete)] : [],
           icons: false,
           closeOnBlur: true,
         }),
@@ -230,10 +230,11 @@
   }
 
   /** Put the cursor on a (1-based) line and show it. */
-  export function goToLine(line: number) {
+  export function goToLine(line: number, end = false) {
     if (!view) return
     const l = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)))
-    view.dispatch({ selection: { anchor: l.from }, effects: EditorView.scrollIntoView(l.from, { y: 'center' }) })
+    const at = end ? l.to : l.from
+    view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'center' }) })
     view.focus()
   }
 </script>

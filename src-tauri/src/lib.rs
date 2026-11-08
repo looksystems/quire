@@ -345,6 +345,7 @@ pub fn run() {
             default_app::make_default_app,
             updates::check_for_updates,
             updates::app_version,
+            fileops::user_name,
             print::print_window,
             print::export_pdf,
             print::write_text_file,

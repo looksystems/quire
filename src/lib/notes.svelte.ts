@@ -37,6 +37,8 @@ export class NoteIndexState {
   /** Folders with an index.md, and those whose index.md declares `okf_version`. */
   #indexDirs = new Set<string>()
   #declared = new Set<string>()
+  /** isOkf answers per bundle (cleared on rebuild). */
+  #okfCache = new Map<string, boolean>()
   #timer = 0
   #run = 0
 
@@ -75,6 +77,7 @@ export class NoteIndexState {
       }
     }
     this.#info = info
+    this.#okfCache = new Map()
     this.#notes = metas.map((m) => m.path)
     this.#indexDirs = indexDirs
     this.#declared = declared
@@ -140,9 +143,12 @@ export class NoteIndexState {
     const bundle = this.bundleRoot(path, root)
     if (!bundle) return false
     if (this.#declared.has(bundle)) return true
+    const cached = this.#okfCache.get(bundle)
+    if (cached !== undefined) return cached
     const notes = this.#notes.filter((n) => isUnder(n, bundle) && !isIndex(n) && !/\/log\.md$/i.test(n))
-    if (!notes.length) return false
-    return notes.filter((n) => this.#info.get(n)?.type).length / notes.length >= 0.8
+    const okf = notes.length > 0 && notes.filter((n) => this.#info.get(n)?.type).length / notes.length >= 0.8
+    this.#okfCache.set(bundle, okf)
+    return okf
   }
 
   /** Every concept type with how many notes have it, most used first. */

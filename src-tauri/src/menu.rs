@@ -33,11 +33,25 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let open_recent = SubmenuBuilder::with_id(app, recent::MENU_ID, "Open Recent").build()?;
     recent::fill(app, &open_recent, &app.state::<recent::RecentState>().0.lock().unwrap())?;
 
+    // Open Knowledge Format (OKF) concepts: front matter and bundle housekeeping.
+    let concept = SubmenuBuilder::new(app, "Concept")
+        .item(&item(app, "new_concept", "New Concept…", None)?)
+        .separator()
+        .item(&item(app, "okf_verify", "Mark Verified", None)?)
+        .item(&item(app, "okf_stable", "Mark Stable", None)?)
+        .item(&item(app, "okf_draft", "Mark Draft", None)?)
+        .item(&item(app, "okf_deprecated", "Mark Deprecated", None)?)
+        .separator()
+        .item(&item(app, "okf_log", "Add Log Entry", None)?)
+        .item(&item(app, "okf_index", "Update index.md Files…", None)?)
+        .build()?;
+
     let file = SubmenuBuilder::new(app, "File")
         .item(&item(app, "new_tab", "New Tab", Some("CmdOrCtrl+T"))?)
         .item(&item(app, "new_window", "New Window", Some("CmdOrCtrl+N"))?)
         .item(&item(app, "new_note", "New Note", Some("CmdOrCtrl+Alt+N"))?)
         .item(&item(app, "new_folder", "New Folder", None)?)
+        .item(&concept)
         .separator()
         .item(&item(app, "open_file", "Open File…", Some("CmdOrCtrl+Shift+O"))?)
         .item(&item(app, "open_folder", "Open Folder…", Some("CmdOrCtrl+Alt+O"))?)

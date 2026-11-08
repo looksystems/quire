@@ -27,6 +27,10 @@ export interface Settings {
   updateLinks: 'ask' | 'always' | 'never'
   /** Show notes by their front-matter `title` instead of their file name. */
   noteTitles: boolean
+  /** Who you are in OKF `generated` / `verified` (written as `human:<id>`); empty: your account name. */
+  okfActor: string
+  /** Inserting links (completion, dragging a note in): wikilinks, Markdown links, or Markdown in OKF bundles. */
+  linkStyle: 'auto' | 'wikilink' | 'markdown'
 }
 
 export const DEFAULTS: Settings = {
@@ -44,6 +48,8 @@ export const DEFAULTS: Settings = {
   autoSave: false,
   updateLinks: 'ask',
   noteTitles: true,
+  okfActor: '',
+  linkStyle: 'auto',
 }
 
 export const FONT_STACKS: Record<DocFont, string> = {
@@ -62,6 +68,8 @@ function sanitize(raw: Record<string, unknown>): Settings {
   if (s.closeLastPane !== 'blank' && s.closeLastPane !== 'welcome') s.closeLastPane = DEFAULTS.closeLastPane
   if (!['hover', 'quicklook', 'off'].includes(s.linkPreview)) s.linkPreview = DEFAULTS.linkPreview
   if (!['ask', 'always', 'never'].includes(s.updateLinks)) s.updateLinks = DEFAULTS.updateLinks
+  if (!['auto', 'wikilink', 'markdown'].includes(s.linkStyle)) s.linkStyle = DEFAULTS.linkStyle
+  s.okfActor = s.okfActor.trim().replace(/^human:/, '')
   // Earlier versions had an on/off "hoverPreviews" switch.
   if (raw.linkPreview === undefined && raw.hoverPreviews === false) s.linkPreview = 'off'
   s.fontSize = Math.min(28, Math.max(11, s.fontSize))
