@@ -6,7 +6,7 @@ Quire renders CommonMark and GitHub-flavoured Markdown, and the extras people ac
 
 - **Code** with syntax highlighting (the same grammars as VS Code), each block with **Copy** and **Wrap** buttons. Line numbers and wrapping by default are in Settings › Code.
 - **Math** with KaTeX: `$inline$` and `$$display$$`.
-- **Diagrams:** ` ```mermaid ` fences become diagrams that follow light and dark mode, with readable errors when the syntax is wrong.
+- **Diagrams:** ` ```mermaid ` fences become diagrams — flowcharts, sequence, class, state, ER, Gantt, C4 architecture and more — that follow light and dark mode, with readable errors when the syntax is wrong. `samples/04 Diagrams.md` and `samples/08 C4.md` show them.
 - **Footnotes, task lists, tables, `==highlights==`.**
 - **Obsidian syntax:** `[[wikilinks]]` (with `|aliases` and `#headings`), `![[embeds]]` of notes, sections and images (with sizes), callouts (`> [!note]`, foldable and nested, plus GitHub's `> [!WARNING]` alerts) and `#tags`.
 - **Front matter** as a Properties box: nested values as small cards, dates readable, links as links.
