@@ -20,4 +20,4 @@ These documents push the renderer hard. Start anywhere:
 8. [[big]] – a long document for performance
 
 > [!tip] Keyboard
-> <kbd>⌘P</kbd> quick open · <kbd>⌘F</kbd> find · <kbd>⌘T</kbd> new tab · <kbd>⌘\\</kbd> sidebar · <kbd>⌘[</kbd> back
+> <kbd>⌘O</kbd> quick open · <kbd>⌘F</kbd> find · <kbd>⌘T</kbd> new tab · <kbd>⌘\\</kbd> sidebar · <kbd>⌘[</kbd> back

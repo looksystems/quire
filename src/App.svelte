@@ -710,7 +710,9 @@
       case 'open_folder':
         return chooseFolder()
       case 'quick_open':
+        // No folder to search: ⌘O opens a file, as in other apps.
         if (root) quickOpen = true
+        else await chooseFile()
         return
       case 'reveal':
         if (active.file || root) await revealItemInDir((active.file ?? root)!)
@@ -876,9 +878,9 @@
     const s = settings.current
     const toggle = (id: string, label: string, on: boolean, flip: () => unknown): PaletteCommand => ({ id, group: 'Settings', label, checked: on, run: flip })
     return [
-      c('File', 'quick_open', 'Quick Open…', '⌘P'),
-      c('File', 'open_file', 'Open File…', '⌘O'),
-      c('File', 'open_folder', 'Open Folder…', '⇧⌘O'),
+      c('File', 'quick_open', 'Quick Open…', '⌘O'),
+      c('File', 'open_file', 'Open File…', '⇧⌘O'),
+      c('File', 'open_folder', 'Open Folder…', '⌥⌘O'),
       c('File', 'new_tab', 'New Tab', '⌘T'),
       c('File', 'new_window', 'New Window', '⌘N'),
       c('File', 'new_note', 'New Note', '⌥⌘N'),
@@ -886,7 +888,7 @@
       c('File', 'rename_note', 'Rename Note…'),
       c('File', 'move_note', 'Move Note To…'),
       c('File', 'trash_note', 'Move Note to Trash'),
-      c('File', 'print', 'Print…', '⌥⌘P'),
+      c('File', 'print', 'Print…', '⌘P'),
       c('File', 'export_pdf', 'Export as PDF…'),
       c('File', 'export_html', 'Export as HTML…'),
       c('Edit', 'copy_rich', 'Copy Note as Rich Text', '⌥⇧⌘C'),

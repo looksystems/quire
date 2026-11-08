@@ -47,8 +47,8 @@
     <h1>Quire</h1>
     <p class="sub">A quiet place to read Markdown.</p>
     <div class="welcome-actions">
-      <button class="btn primary" onclick={onopenfile}>Open File… <kbd>⌘O</kbd></button>
-      <button class="btn" onclick={onopenfolder}>Open Folder… <kbd>⇧⌘O</kbd></button>
+      <button class="btn primary" onclick={onopenfile}>Open File… <kbd>⇧⌘O</kbd></button>
+      <button class="btn" onclick={onopenfolder}>Open Folder… <kbd>⌥⌘O</kbd></button>
     </div>
     <p class="drop-hint">or drop a file or folder here</p>
     {#if offer}

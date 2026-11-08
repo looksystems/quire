@@ -840,7 +840,7 @@
   {#if !pane.file && !pane.graph}
     <div class="placeholder">
       <p>Select a document in the sidebar</p>
-      {#if root}<p class="hint">or press <kbd>⌘P</kbd> to search {index.markdownFiles.length} files</p>{/if}
+      {#if root}<p class="hint">or press <kbd>⌘O</kbd> to search {index.markdownFiles.length} files</p>{/if}
     </div>
   {/if}
   {#if ql}
