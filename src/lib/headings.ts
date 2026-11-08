@@ -25,9 +25,6 @@ const FENCE = /^ {0,3}(```|~~~)/
 /** Every heading in a note, with its rendered id (from the renderer's own parser). */
 export const headingList = (text: string): Heading[] => listHeadings(text)
 
-/** Just the heading texts. */
-export const headingsOf = (text: string) => headingList(text).map((h) => h.text)
-
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** 0..1: how alike two heading texts are (edit distance, or one containing the other). */

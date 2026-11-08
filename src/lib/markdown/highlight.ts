@@ -41,18 +41,6 @@ export async function prepareLanguages(markdown: string): Promise<void> {
   )
 }
 
-/** Make sure one grammar is loaded (e.g. 'markdown' for source view). */
-export async function ensureLanguage(id: string): Promise<boolean> {
-  const h = await getHighlighter()
-  if (h.getLoadedLanguages().includes(id)) return true
-  try {
-    await h.loadLanguage(id as keyof typeof bundledLanguages)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** Synchronous highlight for markdown-it. Returns null when the grammar isn't loaded. */
 export function highlight(code: string, lang: string): string | null {
   if (!highlighter || !lang) return null

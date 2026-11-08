@@ -7,12 +7,6 @@ import type { Appearance, DefaultAppStatus, LineEdit, Recent, SearchOpts, Sessio
 
 export type * from './ipc'
 
-/** What the window was opened with (set by Rust before the page loads). */
-export interface InitState {
-  folder: string | null
-  file: string | null
-}
-
 // ---------- files and folders ----------
 
 export const listDir = (path: string, showHidden: boolean) => call('list_dir', { path, showHidden })

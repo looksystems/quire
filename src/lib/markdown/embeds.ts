@@ -44,7 +44,7 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i
 const VIDEO_EXT = /\.(mp4|m4v|webm|mov|ogv)$/i
 const AUDIO_EXT = /\.(mp3|m4a|wav|ogg|oga|flac|aac|opus)$/i
 
-/** Origins the CSP `frame-src` must allow (kept in sync with tauri.conf.json). */
+/** Origins the CSP `frame-src` must allow (a test checks tauri.conf.json lists them). */
 export const FRAME_ORIGINS = [
   'https://www.youtube-nocookie.com',
   'https://player.vimeo.com',

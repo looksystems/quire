@@ -50,3 +50,12 @@ describe('the app ↔ Rust contract', () => {
     }
   })
 })
+
+describe('the app’s security policy', () => {
+  it('lets every embedded player load (frame-src lists FRAME_ORIGINS)', async () => {
+    const { FRAME_ORIGINS } = await import('../markdown/embeds')
+    const conf = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../../../src-tauri/tauri.conf.json'), 'utf8'))
+    const frameSrc: string = conf.app.security.csp['frame-src']
+    for (const origin of FRAME_ORIGINS) expect(frameSrc.split(' '), origin).toContain(origin)
+  })
+})

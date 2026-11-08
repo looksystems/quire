@@ -5,7 +5,7 @@
   import type { SearchState } from '../search.svelte'
   import type { Lifecycle, TagCount } from '../notes.svelte'
   import { describeFilters, filterQuery, modeFor, parseFilters, queryTerms } from '../query'
-  import { displayName, relative } from '../paths'
+  import { relative } from '../paths'
 
   interface Props {
     search: SearchState

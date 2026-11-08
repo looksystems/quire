@@ -15,7 +15,7 @@
   } from 'd3-force'
   import type { NoteIndexState } from '../notes.svelte'
   import type { OpenWhere } from '../pane.svelte'
-  import { displayName, relative } from '../paths'
+  import { relative } from '../paths'
   import { isIndex, isLog, isStale } from '../okf'
 
   interface Props {
@@ -412,7 +412,7 @@
         draw()
       }
     }
-    const up = (ev: PointerEvent) => {
+    const up = () => {
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', up)
       dragging = false
