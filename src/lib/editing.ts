@@ -7,6 +7,7 @@ import type { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { pickedCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { basename, dirname, extname, isImage, isMarkdown, relative, stem } from './paths'
+import { headingList } from './headings'
 
 // ---------- formatting ----------
 
@@ -139,7 +140,6 @@ function closeLink(text: string) {
   }
 }
 
-const HEADING = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/
 
 /** `[[` → notes (and attachments for `![[`), `[[Note#` → that note's headings. */
 export function wikilinkSource(data: CompletionData) {
@@ -158,16 +158,13 @@ export function wikilinkSource(data: CompletionData) {
       if (!path || !isMarkdown(path)) return null
       const text = path === doc ? ctx.state.doc.toString() : await data.read(path).catch(() => '')
       if (ctx.aborted) return null
-      let fence = false
+      // A wikilink names the first heading with its text, so offer each text once.
       const seen = new Set<string>()
       const options: Completion[] = []
-      for (const line of text.split('\n')) {
-        if (/^ {0,3}(```|~~~)/.test(line)) fence = !fence
-        const h = !fence && HEADING.exec(line)
-        if (!h || seen.has(h[1])) continue
-        seen.add(h[1])
-        const level = line.trim().indexOf(' ')
-        options.push({ label: h[1], detail: 'H' + level, type: 'property', apply: closeLink(h[1]), boost: -options.length / 1000 })
+      for (const h of headingList(text)) {
+        if (seen.has(h.text.toLowerCase())) continue
+        seen.add(h.text.toLowerCase())
+        options.push({ label: h.text, detail: 'H' + h.level, type: 'property', apply: closeLink(h.text), boost: -options.length / 1000 })
       }
       return { from: open + hash + 1, options, validFor: /^[^[\]|#\n]*$/ }
     }

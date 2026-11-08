@@ -7,7 +7,7 @@
   import { convertFileSrc } from '@tauri-apps/api/core'
   import { fileModified, importAttachment, openLocal, pathKind, quickLookFile, readText, saveAttachment, writeTextFile } from '../api'
   import type { CompletionData } from '../editing'
-  import { headingRenames, headingsOf, renameSelfLinks, type HeadingRename } from '../headings'
+  import { headingChanges, headingList, renameSelfLinks, type Heading, type HeadingChanges } from '../headings'
   import { encodeDest, relPath } from '../relink'
   import SourceEditor from './SourceEditor.svelte'
   import QuickLook, { type QuickLookTarget } from './QuickLook.svelte'
@@ -44,7 +44,7 @@
      * Headings in the saved note were renamed. `own` counts and rewrites the note's
      * links to its own headings (`[[#Old]]`); the app handles links in other notes.
      */
-    onheadingrename?: (path: string, renames: HeadingRename[], own: { count: number; apply: () => Promise<void> }) => Promise<void>
+    onheadingrename?: (path: string, changes: HeadingChanges, own: { count: number; apply: () => Promise<void> }) => Promise<void>
     ontag?: (tag: string) => void
     onfocus: () => void
     onopen: (path: string, where: OpenWhere, anchor?: string) => void
@@ -139,7 +139,7 @@
         return
       }
       savedText = latestText = text
-      baseHeadings = headingsOf(text)
+      baseHeadings = headingList(text)
       editor?.setText(text)
     }
     if (text !== shownText) await showText(text)
@@ -355,7 +355,7 @@
   }
 
   function startEditing(text: string) {
-    baseHeadings = headingsOf(text)
+    baseHeadings = headingList(text)
     savedText = latestText = text
     pane.dirty = false
     editorText = text
@@ -373,22 +373,22 @@
 
   /** Write unsaved edits now (⌘S). False if that failed. */
   /** Headings as last saved (or loaded), to notice renames on the next save. */
-  let baseHeadings: string[] = []
+  let baseHeadings: Heading[] = []
 
   /** After a save: offer to fix links to headings that were renamed since the last one. */
   async function checkHeadings() {
     const path = pane.file
     if (!path || editorText === null) return
-    const now = headingsOf(savedText)
-    const renames = headingRenames(baseHeadings, now)
+    const now = headingList(savedText)
+    const changes = headingChanges(baseHeadings, now)
     baseHeadings = now
-    if (!renames.length || !onheadingrename) return
-    const own = renameSelfLinks(pane.dirty ? latestText : savedText, renames, stem(path))
-    await onheadingrename(path, renames, {
+    if ((!changes.renames.length && !changes.anchors.length) || !onheadingrename) return
+    const own = renameSelfLinks(pane.dirty ? latestText : savedText, changes, stem(path))
+    await onheadingrename(path, changes, {
       count: own.count,
       apply: async () => {
         if (!own.count || pane.file !== path) return
-        const fresh = renameSelfLinks(pane.dirty ? latestText : savedText, renames, stem(path)).text
+        const fresh = renameSelfLinks(pane.dirty ? latestText : savedText, changes, stem(path)).text
         const wasDirty = pane.dirty
         if (editor) editor.setText(fresh)
         else edited(fresh)

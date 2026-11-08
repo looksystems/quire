@@ -59,7 +59,7 @@
     replaceInLines,
   } from './lib/api'
   import { mover, planEdits, type LineEdit } from './lib/relink'
-  import { retargetHeading, type HeadingRename } from './lib/headings'
+  import { retargetHeading, type HeadingChanges } from './lib/headings'
   import { renameTagInText, validTag } from './lib/tags'
   import { PaneState, lastScroll, type OpenWhere } from './lib/pane.svelte'
   import {
@@ -676,7 +676,7 @@
   }
 
   /** Headings in `path` were renamed (on save): offer to fix links to them. */
-  async function headingRenamed(path: string, renames: HeadingRename[], own: { count: number; apply: () => Promise<void> }) {
+  async function headingRenamed(path: string, changes: HeadingChanges, own: { count: number; apply: () => Promise<void> }) {
     const mode = settings.current.updateLinks
     if (mode === 'never') return
     const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file && p.file !== path).map((p) => p.file!))
@@ -686,20 +686,22 @@
       const m = b.mention
       if (m.end <= m.start) continue
       const markup = m.text.slice(m.start, m.end)
-      const next = retargetHeading(markup, renames)
+      const next = retargetHeading(markup, changes)
       if (!next) continue
       if (dirty.has(b.from)) skipped++
       else if (!edits.some((e) => e.path === b.from && e.line === m.line && e.old === markup)) edits.push({ path: b.from, line: m.line, old: markup, new: next })
     }
     if (!edits.length && !own.count) return
     const files = new Set(edits.map((e) => e.path)).size
+    // What to call the change: heading texts, or (a repeated heading) its anchor.
+    const renames = changes.renames.length ? changes.renames : changes.anchors.map((a) => ({ old: '#' + a.old, new: '#' + a.new }))
     // Other notes change: always ask. Only this note's own links: ask unless set to Always.
     if (edits.length || mode === 'ask') {
       const where = [edits.length ? `${plural(edits.length, 'link')} in ${plural(files, 'other note')}` : '', own.count ? `${plural(own.count, 'link')} in this note` : '']
         .filter(Boolean)
         .join(' and ')
       const what = renames.length === 1 ? `“${renames[0].old}” is now “${renames[0].new}”.` : `Renamed: ${renames.map((r) => `“${r.old}” → “${r.new}”`).join(', ')}.`
-      const answer = await message(`${what} ${where} still point to the old ${renames.length === 1 ? 'heading' : 'headings'}.${skipped ? ` ${plural(skipped, 'link')} in notes with unsaved changes can’t be updated.` : ''}`, {
+      const answer = await message(`${what} ${where} still ${edits.length + own.count === 1 ? 'points' : 'point'} to the old ${renames.length === 1 ? 'heading' : 'headings'}.${skipped ? ` ${plural(skipped, 'link')} in notes with unsaved changes can’t be updated.` : ''}`, {
         title: renames.length === 1 ? `Update links to “${renames[0].new}”?` : `Update links to ${renames.length} renamed headings?`,
         kind: 'info',
         buttons: { ok: 'Update Links', cancel: 'Don’t Update' },
