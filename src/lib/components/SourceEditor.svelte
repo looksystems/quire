@@ -56,7 +56,7 @@
   const theme = EditorView.theme({
     '&': { height: '100%', color: 'var(--fg)', backgroundColor: 'var(--bg)' },
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.65', overflow: 'auto' },
-    '.cm-content': { padding: '28px 0 40vh', caretColor: 'var(--accent)', maxWidth: 'calc(var(--doc-width, 780px) * var(--zoom, 1) + 96px)', margin: '0 auto', width: '100%', boxSizing: 'border-box' },
+    '.cm-content': { padding: '28px 0 40vh', caretColor: 'var(--accent)', maxWidth: 'var(--editor-max, calc(var(--doc-width, 780px) * var(--zoom, 1) + 96px))', margin: '0 auto', width: '100%', boxSizing: 'border-box' },
     '.cm-line': { padding: '0 32px' },
     '&.cm-focused': { outline: 'none' },
     '.cm-cursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },

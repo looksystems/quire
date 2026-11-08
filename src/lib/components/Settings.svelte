@@ -16,7 +16,7 @@
     type Appearance,
     type DefaultAppStatus,
   } from '../api'
-  import { DEFAULTS, FONT_STACKS, settings, type DocFont, type LinkPreviewMode } from '../settings.svelte'
+  import { DEFAULTS, FONT_STACKS, PAGE_WIDTHS, settings, type DocFont, type LinkPreviewMode, type PageWidth } from '../settings.svelte'
 
   const s = $derived(settings.current)
   let appearance = $state<Appearance>(window.__QUIRE_INIT__?.appearance ?? 'system')
@@ -73,7 +73,7 @@
     { id: 'light', label: 'Light' },
     { id: 'dark', label: 'Dark' },
   ]
-  const typographyKeys = ['font', 'fontSize', 'lineHeight', 'width'] as const
+  const typographyKeys = ['font', 'fontSize', 'lineHeight', 'pageWidth', 'width'] as const
   const typographyChanged = $derived(typographyKeys.some((k) => s[k] !== DEFAULTS[k]))
 </script>
 
@@ -115,16 +115,27 @@
       <input type="range" min="1.3" max="2" step="0.05" value={s.lineHeight} oninput={(e) => settings.set('lineHeight', +e.currentTarget.value)} />
       <span class="value">{s.lineHeight.toFixed(2)}</span>
     </label>
-    <label class="row">
+    <div class="row">
       <span class="label">Page width</span>
-      <input type="range" min="560" max="1200" step="20" value={s.width} oninput={(e) => settings.set('width', +e.currentTarget.value)} />
-      <span class="value">{s.width}px</span>
-    </label>
+      <div class="segmented" role="radiogroup" aria-label="Page width">
+        {#each [['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide'], ['full', 'Full'], ['custom', 'Custom']] as [id, text] (id)}
+          <button role="radio" aria-checked={s.pageWidth === id} class:on={s.pageWidth === id} title={id in PAGE_WIDTHS ? `${PAGE_WIDTHS[id as 'narrow']}px` : id === 'full' ? 'As wide as the pane' : ''}
+            onclick={() => settings.set('pageWidth', id as PageWidth)}>{text}</button>
+        {/each}
+      </div>
+    </div>
+    {#if s.pageWidth === 'custom'}
+      <label class="row">
+        <span class="label"></span>
+        <input type="range" min="480" max="1600" step="20" value={s.width} oninput={(e) => settings.set('width', +e.currentTarget.value)} />
+        <span class="value">{s.width}px</span>
+      </label>
+    {/if}
     <div class="sample" style:font-family={FONT_STACKS[s.font]} style:font-size="{s.fontSize}px" style:line-height={s.lineHeight}>
       <strong>The quick brown fox</strong> jumps over the lazy dog. A quire is a gathering of folded sheets, stitched
       together along the fold to make a section of a book.
     </div>
-    <p class="hint">Page width applies when View ▸ Toggle Readable Width is on (⌥⌘W).</p>
+    <p class="hint">How wide the text gets in notes and the editor: {s.pageWidth === 'full' ? 'as wide as the pane' : `up to ${s.pageWidth === 'custom' ? s.width : PAGE_WIDTHS[s.pageWidth]}px (scaled with zoom)`}. Also View ▸ Page Width; ⌥⌘W toggles Full.</p>
     <label class="check"><input type="checkbox" checked={s.noteTitles} onchange={(e) => settings.set('noteTitles', e.currentTarget.checked)} /> Show notes by their title</label>
     <p class="hint">Uses the <code>title</code> in a note's front matter (OKF, Jekyll, Hugo…) in the sidebar, tabs, Quick Open and the graph, instead of its file name.</p>
   </section>

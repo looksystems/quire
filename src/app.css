@@ -117,6 +117,11 @@ kbd {
 }
 
 /* Sidebar status bar: lines up with the panes' status bar. */
+/* Page width: Full lifts the editor's cap too. */
+.page-full .source-editor {
+  --editor-max: none;
+}
+
 .sidebar-status {
   display: flex;
   align-items: center;

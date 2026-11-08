@@ -3,13 +3,19 @@ import { getSettings, setSetting } from './api'
 
 export type DocFont = 'sans' | 'serif' | 'mono'
 export type LinkPreviewMode = 'hover' | 'quicklook' | 'off'
+export type PageWidth = 'narrow' | 'medium' | 'wide' | 'full' | 'custom'
+
+/** Text column widths (px at 100% zoom) for the presets; Custom uses `width`, Full has none. */
+export const PAGE_WIDTHS: Record<'narrow' | 'medium' | 'wide', number> = { narrow: 640, medium: 780, wide: 1040 }
 
 export interface Settings {
   font: DocFont
   /** Body text size in px at 100% zoom. */
   fontSize: number
   lineHeight: number
-  /** Max text column width in px when "readable width" is on. */
+  /** How wide the text column can get: a preset, Full (fluid), or Custom (`width`). */
+  pageWidth: PageWidth
+  /** Custom text column width in px. */
   width: number
   codeWrap: boolean
   codeLineNumbers: boolean
@@ -37,6 +43,7 @@ export const DEFAULTS: Settings = {
   font: 'sans',
   fontSize: 16,
   lineHeight: 1.65,
+  pageWidth: 'medium',
   width: 780,
   codeWrap: false,
   codeLineNumbers: false,
@@ -69,12 +76,15 @@ function sanitize(raw: Record<string, unknown>): Settings {
   if (!['hover', 'quicklook', 'off'].includes(s.linkPreview)) s.linkPreview = DEFAULTS.linkPreview
   if (!['ask', 'always', 'never'].includes(s.updateLinks)) s.updateLinks = DEFAULTS.updateLinks
   if (!['auto', 'wikilink', 'markdown'].includes(s.linkStyle)) s.linkStyle = DEFAULTS.linkStyle
+  if (!['narrow', 'medium', 'wide', 'full', 'custom'].includes(s.pageWidth)) s.pageWidth = DEFAULTS.pageWidth
+  // Before presets there was only the slider: a moved slider becomes Custom.
+  if (raw.pageWidth === undefined && typeof raw.width === 'number' && raw.width !== 780) s.pageWidth = 'custom'
   s.okfActor = s.okfActor.trim().replace(/^human:/, '')
   // Earlier versions had an on/off "hoverPreviews" switch.
   if (raw.linkPreview === undefined && raw.hoverPreviews === false) s.linkPreview = 'off'
   s.fontSize = Math.min(28, Math.max(11, s.fontSize))
   s.lineHeight = Math.min(2.2, Math.max(1.2, s.lineHeight))
-  s.width = Math.min(1400, Math.max(480, s.width))
+  s.width = Math.min(1600, Math.max(480, s.width))
   return s
 }
 
@@ -84,7 +94,8 @@ export function applySettings(s: Settings) {
   root.style.setProperty('--doc-font', FONT_STACKS[s.font])
   root.style.setProperty('--doc-size', `${s.fontSize}px`)
   root.style.setProperty('--doc-line', String(s.lineHeight))
-  root.style.setProperty('--doc-width', `${s.width}px`)
+  root.style.setProperty('--doc-width', `${s.pageWidth === 'custom' ? s.width : s.pageWidth === 'full' ? s.width : PAGE_WIDTHS[s.pageWidth]}px`)
+  root.classList.toggle('page-full', s.pageWidth === 'full')
   root.classList.toggle('code-wrap', s.codeWrap)
   root.classList.toggle('code-lines', s.codeLineNumbers)
 }

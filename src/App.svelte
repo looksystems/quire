@@ -15,7 +15,7 @@
   import { titles } from './lib/titles.svelte'
   import { modeFor } from './lib/query'
   import { indexMarkdown, isIndex, isLog, mergeIndex } from './lib/okf'
-  import { settings } from './lib/settings.svelte'
+  import { settings, type PageWidth } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
   import QuickOpen from './lib/components/QuickOpen.svelte'
   import NewConcept from './lib/components/NewConcept.svelte'
@@ -113,7 +113,8 @@
   const validMode = (m: unknown): SidebarMode => (MODES.includes(m as SidebarMode) ? (m as SidebarMode) : 'files')
   let sidebarMode = $state<SidebarMode>(validMode(pref('sidebarMode', 'files')))
   let zoom = $state(pref('zoom', 1))
-  let readable = $state(pref('readable', true))
+  /** The text column has a max width (Settings › Reading › Page width), unless it's Full. */
+  const readable = $derived(settings.current.pageWidth !== 'full')
   /** Shared across windows; lives in the Rust side so File ▸ Open Recent can show it. */
   let recent = $state<Recent[]>([])
   let appearance = $state<Appearance>(window.__QUIRE_INIT__?.appearance ?? 'system')
@@ -134,7 +135,6 @@
   $effect(() => save('sidebarWidth', sidebarWidth))
   $effect(() => save('sidebarMode', sidebarMode))
   $effect(() => save('zoom', zoom))
-  $effect(() => save('readable', readable))
 
   // ---------- workspace + panes ----------
   const tree = new TreeState()
@@ -1218,9 +1218,18 @@
       case 'zoom_reset':
         zoom = 1
         return
-      case 'toggle_width':
-        readable = !readable
-        return
+      case 'toggle_width': {
+        // Full ⇄ the width you had (remembered per window).
+        const now = settings.current.pageWidth
+        if (now !== 'full') save('pageWidthBeforeFull', now)
+        return settings.set('pageWidth', now === 'full' ? (pref('pageWidthBeforeFull', 'medium') as PageWidth) : 'full')
+      }
+      case 'width_narrow':
+      case 'width_medium':
+      case 'width_wide':
+      case 'width_full':
+      case 'width_custom':
+        return settings.set('pageWidth', id.slice(6) as PageWidth)
       case 'toggle_hidden':
         tree.showHidden = !tree.showHidden
         await tree.refresh()
@@ -1278,7 +1287,7 @@
   const LOCAL = new Set([
     'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
     'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
-    'show_files', 'show_outline', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'toggle_hidden', 'reload',
+    'show_files', 'show_outline', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'width_narrow', 'width_medium', 'width_wide', 'width_full', 'width_custom', 'toggle_hidden', 'reload',
     'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'new_concept', 'okf_verify', 'okf_stable', 'okf_draft', 'okf_deprecated', 'okf_log', 'okf_index', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
   ])
 
@@ -1335,7 +1344,11 @@
       c('View', 'zoom_reset', 'Actual Size', '⌘0'),
       c('View', 'toggle_source', 'Edit Markdown', '⌥⌘U', { checked: active?.source }),
       c('View', 'toggle_graph', 'Graph View', '⌥⌘G', { checked: active?.graph }),
-      c('View', 'toggle_width', 'Toggle Readable Width', '⌥⌘W', { checked: readable }),
+      c('View', 'toggle_width', 'Toggle Full Width', '⌥⌘W', { checked: !readable }),
+      c('View', 'width_narrow', 'Page Width: Narrow', undefined, { checked: settings.current.pageWidth === 'narrow' }),
+      c('View', 'width_medium', 'Page Width: Medium', undefined, { checked: settings.current.pageWidth === 'medium' }),
+      c('View', 'width_wide', 'Page Width: Wide', undefined, { checked: settings.current.pageWidth === 'wide' }),
+      c('View', 'width_full', 'Page Width: Full', undefined, { checked: settings.current.pageWidth === 'full' }),
       c('View', 'toggle_hidden', 'Show Hidden Files', '⇧⌘.', { checked: tree.showHidden }),
       c('View', 'reload', 'Reload', '⌘R'),
       c('Appearance', 'appearance_system', 'Use System Setting', undefined, { checked: appearance === 'system' }),

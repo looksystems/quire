@@ -46,6 +46,15 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item(app, "okf_index", "Update index.md Files…", None)?)
         .build()?;
 
+    let page_width = SubmenuBuilder::new(app, "Page Width")
+        .item(&item(app, "width_narrow", "Narrow", None)?)
+        .item(&item(app, "width_medium", "Medium", None)?)
+        .item(&item(app, "width_wide", "Wide", None)?)
+        .item(&item(app, "width_full", "Full Width", None)?)
+        .separator()
+        .item(&item(app, "toggle_width", "Toggle Full Width", Some("CmdOrCtrl+Alt+W"))?)
+        .build()?;
+
     let file = SubmenuBuilder::new(app, "File")
         .item(&item(app, "new_tab", "New Tab", Some("CmdOrCtrl+T"))?)
         .item(&item(app, "new_window", "New Window", Some("CmdOrCtrl+N"))?)
@@ -122,7 +131,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .item(&item(app, "toggle_source", "Edit Markdown", Some("CmdOrCtrl+Alt+U"))?)
         .item(&item(app, "toggle_graph", "Graph View", Some("CmdOrCtrl+Alt+G"))?)
-        .item(&item(app, "toggle_width", "Toggle Readable Width", Some("CmdOrCtrl+Alt+W"))?)
+        .item(&page_width)
         .item(&preview::check_item(app)?)
         .item(&item(app, "toggle_hidden", "Show Hidden Files", Some("CmdOrCtrl+Shift+."))?)
         .item(&item(app, "reload", "Reload", Some("CmdOrCtrl+R"))?)
