@@ -17,8 +17,11 @@
     ontagmenu?: (tag: string, e: MouseEvent) => void
     /** Rename a tag in every note (from the in-place field). */
     onrenametag?: (from: string, to: string) => void
+    /** OKF concept types and lifecycle counts (shown with the tags). */
+    types?: { type: string; count: number }[]
+    lifecycle?: { draft: number; deprecated: number; stale: number }
   }
-  let { search, root, onopen, tags = [], ontagmenu, onrenametag }: Props = $props()
+  let { search, root, onopen, tags = [], ontagmenu, onrenametag, types = [], lifecycle }: Props = $props()
 
   let renameDone = false
   /** Focus the tag field with the name selected. */
@@ -75,6 +78,12 @@
       const n = r.files.length
       return n ? `${n} ${n === 1 ? 'note' : 'notes'} tagged #${search.tag}` : `No notes tagged #${search.tag}`
     }
+    const f = search.field
+    if (f) {
+      const n = r.files.length
+      const what = f.key === 'type' ? `of type ${f.value}` : f.key === 'status' ? `with status ${f.value}` : 'past their stale_after date'
+      return n ? `${n} ${n === 1 ? 'note' : 'notes'} ${what}` : `No notes ${what}`
+    }
     if (!r.total) return `No results in ${r.searched.toLocaleString()} files`
     const files = r.files.length
     return `${r.total.toLocaleString()} ${r.total === 1 ? 'result' : 'results'} in ${files} ${files === 1 ? 'file' : 'files'}${r.truncated ? ' (showing the first)' : ''}`
@@ -104,7 +113,7 @@
     <input
       bind:this={input}
       type="search"
-      placeholder="Search in files, or #tag"
+      placeholder="Search in files, #tag or type:…"
       bind:value={search.query}
       oninput={() => search.schedule()}
       onkeydown={keydown}
@@ -134,6 +143,27 @@
       {summary}
       {#if search.tag && search.result?.files.length && onrenametag}
         <button class="link-btn" title="Rename this tag in every note" onclick={() => (search.renamingTag = search.tag)}>Rename…</button>
+      {/if}
+    </div>
+  {/if}
+
+  {#if !search.query.trim() && (types.length || (lifecycle && lifecycle.draft + lifecycle.deprecated + lifecycle.stale))}
+    <div class="tag-browser">
+      {#if types.length}
+        <div class="tag-browser-head">Types</div>
+        <div class="tag-chips">
+          {#each types as t (t.type)}
+            <button class="tag-chip type-chip" title="Notes of type {t.type}" onclick={() => search.searchField('type', t.type)}>{t.type}<span>{t.count}</span></button>
+          {/each}
+        </div>
+      {/if}
+      {#if lifecycle && lifecycle.draft + lifecycle.deprecated + lifecycle.stale}
+        <div class="tag-browser-head">Status</div>
+        <div class="tag-chips">
+          {#if lifecycle.draft}<button class="tag-chip status-chip" data-status="draft" onclick={() => search.searchField('status', 'draft')}>Draft<span>{lifecycle.draft}</span></button>{/if}
+          {#if lifecycle.deprecated}<button class="tag-chip status-chip" data-status="deprecated" onclick={() => search.searchField('status', 'deprecated')}>Deprecated<span>{lifecycle.deprecated}</span></button>{/if}
+          {#if lifecycle.stale}<button class="tag-chip status-chip" data-status="stale" title="Past their stale_after date" onclick={() => search.searchField('is', 'stale')}>Stale<span>{lifecycle.stale}</span></button>{/if}
+        </div>
       {/if}
     </div>
   {/if}

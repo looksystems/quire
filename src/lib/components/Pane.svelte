@@ -562,8 +562,14 @@
     }
   }
 
+  /** A generated overview of a folder (it has no index.md), in Quick Look. */
+  export function showOverview(dir: string, markdown: string) {
+    ql = { kind: 'doc', path: join(dir, 'index.md'), text: markdown, title: `${basename(dir)} — Overview` }
+  }
+
   function quickLookOpen(where: OpenWhere | 'browser') {
     const t = ql
+    if (t?.kind === 'doc' && t.text !== undefined) return
     ql = null
     if (!t) return
     if (t.kind === 'web') void openUrl(t.url).catch(() => {})
@@ -913,6 +919,6 @@
     </div>
   {/if}
   {#if ql}
-    <QuickLook target={ql} {zoom} render={renderEmbed} onopen={quickLookOpen} onlink={quickLookLink} onclose={() => (ql = null)} />
+    <QuickLook target={ql} {zoom} render={renderEmbed} renderText={(text, path) => renderMarkdown(text, env(path))} onopen={quickLookOpen} onlink={quickLookLink} onclose={() => (ql = null)} />
   {/if}
 </section>

@@ -1410,6 +1410,21 @@ body.ql-preview .markdown-body {
   flex-wrap: wrap;
   gap: 5px;
 }
+.tag-chip.type-chip {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.tag-chip.status-chip[data-status='draft'] {
+  color: #9a6700;
+  background: color-mix(in srgb, #9a6700 12%, transparent);
+}
+.tag-chip.status-chip[data-status='deprecated'] {
+  color: #cf222e;
+  background: color-mix(in srgb, #cf222e 11%, transparent);
+}
+.tag-chip.status-chip[data-status='stale'] {
+  color: #bc4c00;
+  background: color-mix(in srgb, #bc4c00 11%, transparent);
+}
 .tag-chip {
   display: inline-flex;
   align-items: center;
@@ -1606,6 +1621,27 @@ body.ql-preview .markdown-body {
 .graph-legend .dot.tag {
   border-radius: 2px;
   background: var(--graph-tag);
+}
+.graph-legend {
+  flex-wrap: wrap;
+  right: 12px;
+  row-gap: 4px;
+}
+.graph-legend .graph-type {
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.graph-legend .graph-type.off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.graph-legend .graph-type .n {
+  color: var(--fg-faint);
 }
 
 /* ---------- source editor ---------- */

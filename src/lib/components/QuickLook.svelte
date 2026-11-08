@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  export type QuickLookTarget = { kind: 'doc'; path: string; anchor?: string } | { kind: 'web'; url: string }
+  /** `text`: show this Markdown as if it were the note at `path` (a generated folder overview). */
+  export type QuickLookTarget = { kind: 'doc'; path: string; anchor?: string; text?: string; title?: string } | { kind: 'web'; url: string }
 </script>
 
 <script lang="ts">
@@ -15,13 +16,15 @@
     zoom: number
     /** Render a note to HTML (same pipeline as the pane). */
     render: (path: string) => Promise<string>
+    /** Render Markdown as the note at `path` (for generated pages). */
+    renderText?: (text: string, path: string) => Promise<string>
     /** Open the previewed target for real. */
     onopen: (where: OpenWhere | 'browser') => void
     /** A link clicked inside the preview (resolved relative to the previewed note). */
     onlink: (a: LinkAction, from: string) => void
     onclose: () => void
   }
-  let { target, zoom, render, onopen, onlink, onclose }: Props = $props()
+  let { target, zoom, render, renderText, onopen, onlink, onclose }: Props = $props()
 
   let viewer: Viewer | undefined = $state()
   let panel: HTMLDivElement
@@ -30,7 +33,7 @@
 
   const title = $derived(
     target.kind === 'doc'
-      ? titles.of(target.path) + (target.anchor ? ` › ${target.anchor}` : '')
+      ? (target.title ?? titles.of(target.path)) + (target.anchor ? ` › ${target.anchor}` : '')
       : (() => {
           try {
             return new URL(target.url).hostname.replace(/^www\./, '')
@@ -44,7 +47,7 @@
     void (async () => {
       if (target.kind === 'doc') {
         try {
-          const html = await render(target.path)
+          const html = target.text !== undefined && renderText ? await renderText(target.text, target.path) : await render(target.path)
           await tick()
           await viewer?.show(html, { anchor: target.anchor, path: target.path })
         } catch (e) {
@@ -78,7 +81,9 @@
     <header class="ql-head">
       <span class="ql-title" title={target.kind === 'doc' ? target.path : target.url}>{title}</span>
       <span class="ql-actions">
-        {#if target.kind === 'doc'}
+        {#if target.kind === 'doc' && target.text !== undefined}
+          <!-- A generated page: nothing to open. -->
+        {:else if target.kind === 'doc'}
           <button class="btn" title="Open (↩)" onclick={() => onopen('here')}>Open</button>
           <button class="icon-btn" title="Open in New Tab (⌘↩)" aria-label="Open in New Tab" onclick={() => onopen('tab')}>
             <svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.75" y="3.75" width="12.5" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M1.75 6.5h12.5M9 3.75V6.5" stroke="currentColor" stroke-width="1.3" /></svg>

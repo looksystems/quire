@@ -131,3 +131,33 @@ export function shortDate(iso: string): string {
   const t = Date.parse(iso)
   return Number.isNaN(t) ? iso : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+export interface IndexEntry {
+  /** Link target, relative to the folder (`orders.md`, `tables/index.md`). */
+  href: string
+  title: string
+  description?: string
+  /** Concept type (groups the listing); folders go under "Subdirectories". */
+  type?: string
+}
+
+/** An index.md body (OKF §8): entries grouped under a heading per type, then subfolders. */
+export function indexMarkdown(notes: IndexEntry[], folders: IndexEntry[]): string {
+  const line = (e: IndexEntry) => `* [${e.title.replace(/([[\]])/g, '\\$1')}](${encodeHref(e.href)})${e.description ? ` - ${e.description.replace(/\s+/g, ' ').trim()}` : ''}`
+  const groups = new Map<string, IndexEntry[]>()
+  for (const n of notes) {
+    const g = n.type ?? 'Notes'
+    groups.set(g, [...(groups.get(g) ?? []), n])
+  }
+  const sections: string[] = []
+  // Most common types first; untyped notes last.
+  const order = [...groups.keys()].sort((a, b) => (a === 'Notes' ? 1 : b === 'Notes' ? -1 : groups.get(b)!.length - groups.get(a)!.length || a.localeCompare(b)))
+  for (const g of order) sections.push(`# ${g}\n\n${groups.get(g)!.sort((a, b) => a.title.localeCompare(b.title)).map(line).join('\n')}`)
+  if (folders.length) sections.push(`# Subdirectories\n\n${folders.sort((a, b) => a.title.localeCompare(b.title)).map(line).join('\n')}`)
+  return sections.join('\n\n') + '\n'
+}
+
+/** A relative link target, with what an unbracketed Markdown destination can't hold escaped. */
+function encodeHref(href: string): string {
+  return href.replace(/[%\s()<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
+}

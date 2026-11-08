@@ -153,6 +153,21 @@ export class NoteIndexState {
     return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type))
   }
 
+  /** How many concepts are drafts, deprecated, or past their stale_after. */
+  lifecycle(): { draft: number; deprecated: number; stale: number } {
+    void this.version
+    const now = Date.now()
+    let draft = 0
+    let deprecated = 0
+    let stale = 0
+    for (const i of this.#info.values()) {
+      if (i.status === 'draft') draft++
+      else if (i.status === 'deprecated') deprecated++
+      if (isStale(i, now)) stale++
+    }
+    return { draft, deprecated, stale }
+  }
+
   /** Notes whose front matter matches, shaped like Find in Files results (the matching line shown). */
   fieldResult(match: (info: NoteInfo) => boolean, key: string): SearchResult {
     void this.version

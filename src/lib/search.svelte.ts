@@ -5,6 +5,9 @@ import type { NoteIndexState } from './notes.svelte'
 /** `#tag` (alone) searches by tag instead of text. */
 export const TAG_QUERY = /^#([\p{L}\p{N}_\-/]+)$/u
 
+/** `type:Metric`, `type:"BigQuery Table"`, `status:draft`, `is:stale`: OKF front-matter filters. */
+export const FIELD_QUERY = /^(type|status|is):\s*(?:"([^"]+)"|(.+))$/i
+
 /** Find-in-Files state for one window (kept while the sidebar switches tabs). */
 export class SearchState {
   query = $state('')
@@ -33,6 +36,18 @@ export class SearchState {
   /** A tag being renamed in place (its chip, or the tag results' heading, shows a field). */
   renamingTag = $state<string | null>(null)
 
+  /** A front-matter filter (`type:…`, `status:…`, `is:stale`), if the query is one. */
+  get field(): { key: 'type' | 'status' | 'is'; value: string } | null {
+    const m = FIELD_QUERY.exec(this.query.trim())
+    return m ? { key: m[1].toLowerCase() as 'type' | 'status' | 'is', value: (m[2] ?? m[3]).trim() } : null
+  }
+
+  /** Show notes with a front-matter value (quoting values with spaces). */
+  searchField(key: 'type' | 'status' | 'is', value: string) {
+    this.query = `${key}:${/\s/.test(value) ? `"${value}"` : value}`
+    void this.run()
+  }
+
   /** Show notes with this tag. */
   searchTag(tag: string) {
     this.query = '#' + tag
@@ -54,6 +69,19 @@ export class SearchState {
       return
     }
     const tag = this.tag
+    const field = this.field
+    if (field && this.#notes) {
+      this.result =
+        field.key === 'type'
+          ? this.#notes.typeResult(field.value)
+          : field.key === 'status'
+            ? this.#notes.statusResult(field.value)
+            : this.#notes.staleResult()
+      this.error = null
+      this.loading = false
+      this.collapsed.clear()
+      return
+    }
     if (tag && this.#notes) {
       this.result = this.#notes.tagResult(tag)
       this.error = null

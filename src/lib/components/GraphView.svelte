@@ -15,6 +15,7 @@
   import type { NoteIndexState } from '../notes.svelte'
   import type { OpenWhere } from '../pane.svelte'
   import { displayName, relative } from '../paths'
+  import { isIndex, isLog, isStale } from '../okf'
 
   interface Props {
     notes: NoteIndexState
@@ -39,6 +40,10 @@
     label: string
     degree: number
     r: number
+    /** OKF concept type (coloured), if it has one. */
+    type?: string
+    /** Deprecated or past stale_after: drawn faded. */
+    faded?: boolean
   }
   type Link = SimulationLinkDatum<Node> & { kind: Kind }
 
@@ -56,6 +61,9 @@
   let showOrphans = $state(pref('orphans', true))
   let local = $state(pref('local', false))
   let depth = $state(pref('depth', 1))
+  let showIndex = $state(pref('index', true))
+  /** Concept types switched off in the legend. */
+  let hiddenTypes = $state<string[]>(pref('hiddenTypes', []))
   let filter = $state('')
   $effect(() => {
     try {
@@ -63,6 +71,8 @@
       localStorage.setItem('quire:graph:orphans', JSON.stringify(showOrphans))
       localStorage.setItem('quire:graph:local', JSON.stringify(local))
       localStorage.setItem('quire:graph:depth', JSON.stringify(depth))
+      localStorage.setItem('quire:graph:index', JSON.stringify(showIndex))
+      localStorage.setItem('quire:graph:hiddenTypes', JSON.stringify(hiddenTypes))
     } catch {
       /* ignore */
     }
@@ -77,6 +87,13 @@
   /** Labelled even when zoomed out: the most connected nodes. */
   let hubs = new Set<string>()
   let counts = $state({ notes: 0, tags: 0, links: 0 })
+  /** OKF types in the folder, most common first, each with its colour (the rest share the note colour). */
+  let typeLegend = $state<{ type: string; count: number; color: string }[]>([])
+  let typeColor = new Map<string, string>()
+  let hasIndexFiles = $state(false)
+  // No blue (plain notes) or purple (tags). Untyped notes turn grey once there are types.
+  const PALETTE = ['#e07b39', '#2e9e6b', '#c9a01a', '#2a9fb5', '#d4587c', '#7d8c3a', '#9c6b3c', '#5b6fd6']
+  const UNTYPED = '#9aa3ad'
   const positions = new Map<string, { x: number; y: number }>()
 
   let lastScope = ''
@@ -84,14 +101,25 @@
 
   function build() {
     // A different scope (all/local/depth/tags/orphans) gets re-fitted once the layout settles.
-    const scope = `${local}|${depth}|${showTags}|${showOrphans}|${local ? centre : ''}`
+    const scope = `${local}|${depth}|${showTags}|${showOrphans}|${showIndex}|${hiddenTypes.join()}|${local ? centre : ''}`
     if (scope !== lastScope) {
       lastScope = scope
       clearTimeout(fitTimer)
       fitTimer = window.setTimeout(() => fit(), 700)
     }
     const g = notes.graph()
-    const noteSet = new Set(g.notes)
+    // Colours for the most common types; legend entries switch a type off.
+    const types = notes.typeCounts()
+    typeColor = new Map(types.slice(0, PALETTE.length).map((t, i) => [t.type, PALETTE[i]]))
+    typeLegend = types.slice(0, PALETTE.length).map((t) => ({ ...t, color: typeColor.get(t.type)! }))
+    hasIndexFiles = g.notes.some((n) => isIndex(n) || isLog(n))
+    const now = Date.now()
+    const shown = (n: string) => {
+      if (!showIndex && (isIndex(n) || isLog(n))) return false
+      const t = notes.info(n)?.type
+      return !t || !hiddenTypes.includes(t)
+    }
+    const noteSet = new Set(g.notes.filter(shown))
     const edges: { a: string; b: string; kind: Kind }[] = []
     for (const [a, b] of g.links) if (noteSet.has(a) && noteSet.has(b)) edges.push({ a, b, kind: 'note' })
     if (showTags) for (const [p, t] of g.tagged) if (noteSet.has(p)) edges.push({ a: p, b: 'tag:' + t, kind: 'tag' })
@@ -117,7 +145,7 @@
         frontier = next
       }
     } else {
-      keep = new Set([...g.notes.filter((n) => showOrphans || adj.has(n) || n === current), ...[...adj.keys()].filter((k) => k.startsWith('tag:'))])
+      keep = new Set([...g.notes.filter((n) => noteSet.has(n) && (showOrphans || adj.has(n) || n === current)), ...[...adj.keys()].filter((k) => k.startsWith('tag:'))])
     }
 
     // Keep positions of nodes that survive a rebuild, so the layout doesn't jump.
@@ -127,9 +155,12 @@
       const kind: Kind = id.startsWith('tag:') ? 'tag' : 'note'
       const degree = adj.get(id)?.size ?? 0
       const p = positions.get(id)
+      const info = kind === 'note' ? notes.info(id) : null
       const n: Node = {
         id,
         kind,
+        type: info?.type,
+        faded: !!info && (info.status === 'deprecated' || isStale(info, now)),
         label: kind === 'tag' ? '#' + (g.tagNames.get(id.slice(4)) ?? id.slice(4)) : titles.of(id),
         degree,
         r: kind === 'tag' ? 3 + Math.sqrt(degree) * 1.1 : 3.5 + Math.sqrt(degree) * 1.6,
@@ -257,8 +288,8 @@
 
     for (const n of nodes) {
       const isCurrent = n.id === current
-      ctx.globalAlpha = dimmed(n) ? 0.2 : 1
-      ctx.fillStyle = isCurrent ? colors.current : n.kind === 'tag' ? colors.tag : colors.note
+      ctx.globalAlpha = dimmed(n) ? 0.2 : n.faded ? 0.4 : 1
+      ctx.fillStyle = isCurrent ? colors.current : n.kind === 'tag' ? colors.tag : n.type ? (typeColor.get(n.type) ?? UNTYPED) : typeColor.size ? UNTYPED : colors.note
       ctx.beginPath()
       if (n.kind === 'tag') {
         const s = n.r * 1.7
@@ -507,6 +538,8 @@
     void notes.version
     void showTags
     void showOrphans
+    void showIndex
+    void hiddenTypes
     void local
     void depth
     void current
@@ -553,11 +586,19 @@
     </div>
     <label class="graph-check"><input type="checkbox" bind:checked={showTags} /> Tags</label>
     {#if !local}<label class="graph-check"><input type="checkbox" bind:checked={showOrphans} /> Unlinked notes</label>{/if}
+    {#if hasIndexFiles}<label class="graph-check" title="index.md and log.md"><input type="checkbox" bind:checked={showIndex} /> Index &amp; log files</label>{/if}
     <button class="graph-fit" onclick={() => fit()} title="Fit (double-click)">Fit</button>
   </div>
 
   <div class="graph-legend">
     <span><i class="dot note"></i>{counts.notes} notes</span>
+    {#each typeLegend as t (t.type)}
+      {@const off = hiddenTypes.includes(t.type)}
+      <button class="graph-type" class:off title={off ? `Show ${t.type}` : `Hide ${t.type}`} aria-pressed={!off}
+        onclick={() => (hiddenTypes = off ? hiddenTypes.filter((x) => x !== t.type) : [...hiddenTypes, t.type])}>
+        <i class="dot" style:background={t.color}></i>{t.type} <span class="n">{t.count}</span>
+      </button>
+    {/each}
     {#if showTags}<span><i class="dot tag"></i>{counts.tags} tags</span>{/if}
     <span>{counts.links} links</span>
     {#if !notes.ready}<span>Indexing…</span>{/if}

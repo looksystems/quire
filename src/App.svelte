@@ -13,6 +13,7 @@
   import { SearchState } from './lib/search.svelte'
   import { NoteIndexState, linkLabel } from './lib/notes.svelte'
   import { titles } from './lib/titles.svelte'
+  import { indexMarkdown, isIndex, isLog } from './lib/okf'
   import { settings } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
   import QuickOpen from './lib/components/QuickOpen.svelte'
@@ -721,6 +722,32 @@
     notify(`Updated ${plural(edits.length + own.count, 'link')} to the renamed ${renames.length === 1 ? 'heading' : 'headings'}`)
   }
 
+  // ---------- OKF: folder overviews ----------
+
+  /** A folder's notes (grouped by type, with descriptions) and subfolders, as index.md Markdown (OKF §8). */
+  function folderIndex(dir: string): string {
+    const files = index.markdownFiles
+    const entries = files
+      .filter((f) => dirname(f) === dir && !isIndex(f) && !isLog(f))
+      .map((f) => {
+        const i = notes.info(f)
+        return { href: basename(f), title: i?.title ?? displayName(f), description: i?.description, type: i?.type }
+      })
+    const subdirs = new Set(files.filter((f) => isUnder(f, dir) && dirname(f) !== dir).map((f) => f.slice(dir.length + 1).split('/')[0]))
+    const folders = [...subdirs].map((name) => {
+      const idx = files.find((f) => dirname(f) === join(dir, name) && isIndex(f))
+      return { href: idx ? `${name}/index.md` : `${name}/`, title: name }
+    })
+    return indexMarkdown(entries, folders)
+  }
+
+  /** A folder's index.md, or (without one) a generated overview in Quick Look. */
+  function showOverview(dir: string) {
+    const idx = index.markdownFiles.find((f) => dirname(f) === dir && isIndex(f))
+    if (idx) return void view().load(idx)
+    view().showOverview(dir, folderIndex(dir))
+  }
+
   // ---------- tags ----------
 
   async function tagMenu(tag: string) {
@@ -851,6 +878,8 @@
         { id: 'new', text: 'New Note', action: () => newNote(root) },
         { id: 'folder', text: 'New Folder', action: () => newFolder(root) },
         { item: 'Separator' as const },
+        { id: 'overview', text: 'Show Overview', action: () => showOverview(root!) },
+        { item: 'Separator' as const },
         { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(root!) },
       ],
     })
@@ -874,6 +903,7 @@
     ]
     const items = entry.is_dir
       ? [
+          { id: 'overview', text: 'Show Overview', action: () => showOverview(entry.path) },
           { id: 'tab', text: 'Open Folder in New Tab', action: () => openWindow({ folder: entry.path, tab: true }) },
           { id: 'win', text: 'Open Folder in New Window', action: () => openWindow({ folder: entry.path, tab: false }) },
         ]
@@ -1385,7 +1415,7 @@
   titles.lookup = (p) => (settings.current.noteTitles ? notes.info(p)?.title : undefined)
 
   // Dev only: drive sidebar file operations from tests (their context menu is native).
-  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast }
+  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast, showOverview, folderIndex }
 
   onMount(() => {
     const unlisten: Array<Promise<() => void>> = [
@@ -1492,6 +1522,8 @@
       onopenfolder={chooseFolder}
       {search}
       tags={notes.tagCounts()}
+      types={notes.typeCounts()}
+      lifecycle={notes.lifecycle()}
       onsearchopen={openSearchMatch}
       ontagmenu={(tag) => void tagMenu(tag)}
       onrenametag={(from, to) => void renameTag(from, to)}
