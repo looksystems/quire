@@ -1,7 +1,7 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { searchFiles, type SearchOpts, type SearchResult } from './api'
 import type { NoteIndexState } from './notes.svelte'
-import { parseFilters, type Filter } from './query'
+import { combine, parseFilters, type CombineMode, type FilterQuery } from './query'
 
 /** `#tag` (alone) searches by tag instead of text. */
 export const TAG_QUERY = /^#([\p{L}\p{N}_\-/]+)$/u
@@ -36,10 +36,16 @@ export class SearchState {
   renamingTag = $state<string | null>(null)
 
   /** Front-matter filters (`type:… status:… trust:… is:… by:… has:… no:…`, `#tag`) when the query is only those. */
-  get filters(): Filter[] | null {
+  get filters(): FilterQuery | null {
     const f = parseFilters(this.query)
     // A lone #tag keeps its own view (every place it's used).
-    return f && !(f.length === 1 && f[0].key === 'tag' && !f[0].not) ? f : null
+    return f && !(f.length === 1 && f[0].length === 1 && f[0][0].key === 'tag' && !f[0][0].not) ? f : null
+  }
+
+  /** A chip or pill clicked: show just it, or (⌘ ⇧ ⌥) AND / OR / exclude it with the current filters. */
+  addTerm(term: string, mode: CombineMode = 'replace') {
+    this.query = combine(this.query, term, mode)
+    void this.run()
   }
 
   /** Run a filter query (from a chip, or a pill on a concept's card). */

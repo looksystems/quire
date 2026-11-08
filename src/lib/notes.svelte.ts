@@ -1,7 +1,7 @@
 import { scanNotes, type FileMatches, type LineMatch, type Mention, type SearchResult } from './api'
 import { dirname, extname, isUnder, join } from './paths'
 import { actorName, isIndex, isStale, noteInfo, parseFront, titleOf, trustTier, type NoteInfo } from './okf'
-import type { Filter } from './query'
+import type { Filter, FilterQuery } from './query'
 import type { FileIndexState } from './workspace.svelte'
 
 export interface Backlink {
@@ -265,15 +265,16 @@ export class NoteIndexState {
     return { line: n + 2, text, ranges: [[0, Math.min(text.length, key.length)]] }
   }
 
-  /** Notes passing every filter, shaped like Find in Files results (the lines that matched). */
-  filterResult(filters: Filter[]): SearchResult {
+  /** Notes matching every clause (any of its alternatives), shaped like Find in Files results (the lines that matched). */
+  filterResult(clauses: FilterQuery): SearchResult {
     void this.version
     const now = Date.now()
     const files: FileMatches[] = []
     for (const path of this.#notes) {
-      if (!filters.every((f) => this.#passes(path, f, now))) continue
+      const passing = clauses.map((c) => c.filter((f) => this.#passes(path, f, now)))
+      if (passing.some((c) => !c.length)) continue
       const matches: LineMatch[] = []
-      for (const f of filters) {
+      for (const f of passing.flat()) {
         if (f.not) continue
         if (f.key === 'tag') {
           const v = f.value.toLowerCase()

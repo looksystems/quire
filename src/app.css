@@ -1410,6 +1410,15 @@ body.ql-preview .markdown-body {
   flex-wrap: wrap;
   gap: 5px;
 }
+.tag-chip.on {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  font-weight: 600;
+}
+.tag-chip.neg {
+  text-decoration: line-through;
+  opacity: 0.75;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
 .tag-chip.type-chip {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }

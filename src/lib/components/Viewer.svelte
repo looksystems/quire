@@ -35,7 +35,7 @@
     /** Space over a link (or on a focused link): open it in Quick Look. */
     onquicklook?: (a: LinkAction) => void
     /** A #tag was clicked (the tag), or a concept card's pill (a search query like `type:Metric`). */
-    ontag?: (tag: string) => void
+    ontag?: (tag: string, e?: MouseEvent) => void
     /** Shown after the note, inside the scroll area (backlinks). Not part of the document. */
     footer?: Snippet
   }
@@ -665,7 +665,7 @@
     const queryEl = (e.target as Element).closest<HTMLElement>('[data-query]')
     if (queryEl && ontag && content.contains(queryEl) && queryEl.dataset.query) {
       e.preventDefault()
-      ontag(queryEl.dataset.query)
+      ontag(queryEl.dataset.query, e)
       return
     }
     const tagEl = (e.target as Element).closest('.tag')
@@ -673,7 +673,7 @@
       const tag = (tagEl as HTMLElement).dataset.tag ?? tagEl.textContent?.replace(/^#/, '').trim()
       if (tag) {
         e.preventDefault()
-        ontag(tag)
+        ontag(tag, e)
         return
       }
     }

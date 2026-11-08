@@ -46,7 +46,7 @@
      * links to its own headings (`[[#Old]]`); the app handles links in other notes.
      */
     onheadingrename?: (path: string, changes: HeadingChanges, own: { count: number; apply: () => Promise<void> }) => Promise<void>
-    ontag?: (tag: string) => void
+    ontag?: (tag: string, e?: MouseEvent) => void
     onfocus: () => void
     onopen: (path: string, where: OpenWhere, anchor?: string) => void
     onloaded: (path: string) => void

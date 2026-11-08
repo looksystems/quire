@@ -4,7 +4,7 @@
   import type { LineMatch } from '../api'
   import type { SearchState } from '../search.svelte'
   import type { Lifecycle, TagCount } from '../notes.svelte'
-  import { describeFilters, filterQuery } from '../query'
+  import { describeFilters, filterQuery, modeFor, parseFilters, queryTerms } from '../query'
   import { displayName, relative } from '../paths'
 
   interface Props {
@@ -50,6 +50,13 @@
   }
 
   let input: HTMLInputElement | undefined = $state()
+
+  /** Terms in the current query, to show which chips are applied (or excluded). */
+  const terms = $derived(queryTerms(search.query))
+  const HOW = 'Click: show · ⌘-click: and · ⇧-click: or · ⌥-click: exclude (again to remove)'
+  /** Chips stay up while the query is only filters, so more can be combined. */
+  const browsing = $derived(!search.query.trim() || !!parseFilters(search.query))
+  const pick = (term: string) => (e: MouseEvent) => search.addTerm(term, modeFor(e))
 
   $effect(() => {
     void search.focusRequest
@@ -149,17 +156,20 @@
     </div>
   {/if}
 
-  {#if !search.query.trim() && lifecycle?.concepts}
+  {#if browsing && lifecycle?.concepts}
     {@const c = lifecycle}
     {#snippet chip(query: string, label: string, n: number, kind: string, title = '')}
-      {#if n}<button class="tag-chip status-chip" data-status={kind} title={title || query} onclick={() => search.searchQuery(query)}>{label}<span>{n}</span></button>{/if}
+      {#if n}<button class="tag-chip status-chip" data-status={kind} class:on={terms.positive.has(query)} class:neg={terms.negative.has(query)} title="{title || query}
+{HOW}" onclick={pick(query)}>{label}<span>{n}</span></button>{/if}
     {/snippet}
     <div class="tag-browser">
       {#if types.length}
         <div class="tag-browser-head">Types</div>
         <div class="tag-chips">
           {#each types as t (t.type)}
-            <button class="tag-chip type-chip" title={filterQuery('type', t.type)} onclick={() => search.searchQuery(filterQuery('type', t.type))}>{t.type}<span>{t.count}</span></button>
+            {@const q = filterQuery('type', t.type)}
+            <button class="tag-chip type-chip" class:on={terms.positive.has(q.toLowerCase())} class:neg={terms.negative.has(q.toLowerCase())} title="{q}
+{HOW}" onclick={pick(q)}>{t.type}<span>{t.count}</span></button>
           {/each}
         </div>
       {/if}
@@ -181,7 +191,7 @@
     </div>
   {/if}
 
-  {#if !search.query.trim() && tags.length}
+  {#if browsing && tags.length}
     <div class="tag-browser">
       <div class="tag-browser-head">Tags</div>
       <div class="tag-chips">
@@ -190,7 +200,9 @@
             <span class="tag-chip renaming">#<input class="rename-input" value={t.tag} use:tagField spellcheck="false" autocomplete="off" aria-label="New tag name"
               onkeydown={(e) => renameKeys(e, t.tag)} onblur={(e) => finishRename(t.tag, e.currentTarget.value)} /></span>
           {:else}
-            <button class="tag-chip" title="Notes tagged #{t.tag} (right-click to rename)" onclick={() => search.searchTag(t.tag)}
+            <button class="tag-chip" class:on={terms.positive.has('#' + t.tag.toLowerCase())} class:neg={terms.negative.has('#' + t.tag.toLowerCase())}
+              title="Notes tagged #{t.tag} — right-click to rename
+{HOW}" onclick={pick('#' + t.tag)}
               oncontextmenu={(e) => {
                 e.preventDefault()
                 ontagmenu?.(t.tag, e)

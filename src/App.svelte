@@ -13,6 +13,7 @@
   import { SearchState } from './lib/search.svelte'
   import { NoteIndexState, linkLabel } from './lib/notes.svelte'
   import { titles } from './lib/titles.svelte'
+  import { modeFor } from './lib/query'
   import { indexMarkdown, isIndex, isLog, mergeIndex } from './lib/okf'
   import { settings } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
@@ -1261,12 +1262,12 @@
   }
 
   /** A #tag, or a filter query from a concept card's pill (`trust:human-reviewed`), in Find in Files. */
-  function showTag(tag: string) {
+  function showTag(tag: string, e?: MouseEvent) {
     if (!root) return
     sidebarVisible = true
     sidebarMode = 'search'
-    if (tag.includes(':')) search.searchQuery(tag)
-    else search.searchTag(tag)
+    // ⌘ / ⇧ / ⌥-click adds it to the current filters (and / or / exclude).
+    search.addTerm(tag.includes(':') ? tag : '#' + tag, e ? modeFor(e) : 'replace')
   }
 
   // ---------- command palette ----------
