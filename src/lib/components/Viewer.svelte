@@ -1,6 +1,7 @@
 <script lang="ts">
   import { titles } from '../titles.svelte'
-  import { tick, type Snippet } from 'svelte'
+  import { mount, tick, unmount, type Snippet } from 'svelte'
+  import ComputationPanel from './ComputationPanel.svelte'
   import { mountAsync } from 'pele/lazy'
   import { ID_PREFIX, slugify } from '../markdown/render'
   import { displayName } from '../paths'
@@ -209,10 +210,24 @@
   /** `chain` = paths of the documents that (transitively) embed `root`. */
   async function enhance(root: HTMLElement, chain: string[], gen: number) {
     addCopyButtons(root)
+    mountComputations(root)
     wireImages(root)
     mountEmbedCards(root)
     void mountSiteCards(root)
     await Promise.all([mountDiagrams(root, gen), embedNotes(root, chain, gen)])
+  }
+
+  /** An Attested Computation's panel, in the placeholder the renderer left under its card. */
+  function mountComputations(root: HTMLElement) {
+    for (const el of root.querySelectorAll<HTMLElement>('.okf-computation:not([data-mounted])')) {
+      el.dataset.mounted = '1'
+      try {
+        const panel = mount(ComputationPanel, { target: el, props: { spec: JSON.parse(el.dataset.spec ?? '{}'), file: el.dataset.file ?? '' } })
+        mounts.push({ el, destroy: () => void unmount(panel) })
+      } catch {
+        /* a malformed spec: just the card */
+      }
+    }
   }
 
   function escapeHtml(s: string) {

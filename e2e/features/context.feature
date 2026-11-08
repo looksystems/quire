@@ -19,7 +19,7 @@ Feature: Copying notes as context for an AI chat
   Scenario: The whole bundle, its index.md first
     Given I open "metrics/churn-rate.md"
     When I choose "Copy Bundle as Context"
-    Then the clipboard holds 14 documents
+    Then the clipboard holds 15 documents
     And the first document is "index.md"
     And the clipboard contains "<source>computations/monthly-revenue-sql.md</source>"
 

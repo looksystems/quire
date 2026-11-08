@@ -436,3 +436,56 @@ When('I copy the folder {string} as context', async ({ world }, rel: string) => 
 Then('the first document is {string}', async ({ world }, source: string) => {
   await expect.poll(async () => /<document index="1">\n<source>([^<]*)<\/source>/.exec(await world.clipboard())?.[1]).toBe(source)
 })
+
+// ---------- attested computations ----------
+
+const panel = (world: { page: import('@playwright/test').Page }) => world.page.locator('.doc-area:not(.hidden) .comp')
+
+Then('the computation panel shows {string}', async ({ world }, text: string) => {
+  await expect(panel(world)).toContainText(text)
+})
+
+When('I set the parameter {string} to {string}', async ({ world }, name: string, value: string) => {
+  await panel(world).locator('.comp-param', { hasText: '@' + name }).locator('input').fill(value)
+})
+
+Then('I can\'t copy the computation yet', async ({ world }) => {
+  await expect(panel(world).locator('.comp-actions .btn')).toBeDisabled()
+})
+
+When('I copy the computation', async ({ world }) => {
+  await panel(world).locator('.comp-actions .btn').click()
+  await world.settle(200)
+})
+
+When('I check the receipt:', async ({ world }, receipt: string) => {
+  await panel(world).locator('.comp-check summary').click()
+  await panel(world).locator('.comp-check textarea').fill(receipt)
+  await panel(world).locator('.comp-check-row .btn').click()
+})
+
+When('I check the receipt with the value {string}:', async ({ world }, value: string, receipt: string) => {
+  await panel(world).locator('.comp-check summary').click()
+  await panel(world).locator('.comp-check textarea').fill(receipt)
+  await panel(world).locator('.comp-check-row input').fill(value)
+  await panel(world).locator('.comp-check-row .btn').click()
+})
+
+Then('the verdict is {string}', async ({ world }, text: string) => {
+  await expect(panel(world).locator('.comp-verdict-head')).toHaveText(text)
+})
+
+Then('the verdict says {string}', async ({ world }, text: string) => {
+  await expect(panel(world).locator('.comp-verdict')).toContainText(text)
+})
+
+When('I click {string} in the computation panel', async ({ world }, text: string) => {
+  await panel(world).getByRole('link', { name: text }).click()
+  await world.settle(600)
+})
+
+Then('the properties don\'t show {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.doc-area:not(.hidden) .markdown-body')).not.toContainText(new RegExp(`^${text}$`, 'm'))
+  const props = world.page.locator('.doc-area:not(.hidden) .properties')
+  if (await props.count()) await expect(props).not.toContainText(text)
+})

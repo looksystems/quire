@@ -7,7 +7,7 @@ runtime: bigquery
 parameters:
   - { name: month, type: date, required: true }
 executor:
-  resource: /playbooks/refunds.md
+  resource: /references/executors/run-on-bigquery.md
   receipt: [job_id, executed_sql, result]
 attester:
   resource: ../references/attesters/sql_equality.py

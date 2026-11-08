@@ -36,7 +36,7 @@ Feature: Filtering by front matter
     Examples:
       | query                         | notes                                                         |
       | trust:human-reviewed          | Monthly revenue SQL, Monthly Revenue, Orders                  |
-      | status:none                   | Issuing a refund, minimal, Pricing & Refund Policy (FY2026), Customers, Orders |
+      | status:none                   | Issuing a refund, minimal, Pricing & Refund Policy (FY2026), Run on BigQuery, Customers, Orders |
       | is:stale                      | Legacy Revenue, Customers                                     |
       | type:Metric -status:deprecated | Churn Rate, Monthly Revenue                                  |
       | by:maya                       | Monthly revenue SQL, Monthly Revenue                          |

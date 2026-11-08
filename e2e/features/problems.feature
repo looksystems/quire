@@ -10,8 +10,8 @@ Feature: The Problems list
 
   Scenario: Every kind of problem is listed, with a count in the status bar
     When I open the problems list
-    Then the problems list counts 8
-    And the status bar shows 8 problems
+    Then the problems list counts 12
+    And the status bar shows 12 problems
     And the problems list shows "“churn note” → /churn.md: wrong path"
     And the problems list shows "“open question” → /questions.md: not found"
     And the problems list shows "Image chart.png: not found"
@@ -66,7 +66,7 @@ Feature: The Problems list
   Scenario: Folders without an index.md are listed when the setting is on, and get one
     Given the setting "problemsMissingIndex" is on
     When I open the problems list
-    Then the problems list counts 9
+    Then the problems list counts 13
     And I fix "“metrics” has no index.md"
     And I apply the changes
     Then "metrics/index.md" contains "[Churn](churn.md)"
@@ -77,3 +77,10 @@ Feature: The Problems list
     When I open the problems list
     And I click the problem "Image chart.png"
     Then I see the note "Links"
+
+  Scenario: Attested Computations are checked against their own definition
+    When I open the problems list
+    Then the problems list shows "@region is used but not declared in parameters"
+    And the problems list shows "Parameter “year” isn’t used by the computation"
+    And the problems list shows "Executor /run.md not found"
+    And the problems list shows "Attester attester.py not found"

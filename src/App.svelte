@@ -1081,6 +1081,7 @@
         bundleRoot: (p) => notes.bundleRoot(p, r),
         broken: notes.brokenLinks(),
         read: readText,
+        exists: (p) => index.has(p),
         missingIndex: settings.current.problemsMissingIndex,
       })
       if (run === problemRun) problems = opened && opened !== r ? found.filter((p) => isUnder(p.path, opened!)) : found

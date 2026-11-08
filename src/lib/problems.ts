@@ -9,8 +9,9 @@ import { bundleFolders, folderIndex } from './bundle'
 import { isIndex, isLog, isStale, lastVerified, mergeIndex, shortDate, type NoteInfo } from './okf'
 import { basename, dirname, extname, isUnder, join, stem } from './paths'
 import type { BrokenLink } from './notes.svelte'
+import { computationIssues, computationSpec, isComputation } from './computation'
 
-export type ProblemKind = 'broken-link' | 'missing-type' | 'stale' | 'uncited-source' | 'unknown-citation' | 'index-missing' | 'index-outdated'
+export type ProblemKind = 'computation' | 'broken-link' | 'missing-type' | 'stale' | 'uncited-source' | 'unknown-citation' | 'index-missing' | 'index-outdated'
 
 /** What a fix does (carried out by the app, with undo). */
 export type Fix =
@@ -36,6 +37,7 @@ export interface Problem {
 }
 
 export const KIND_LABEL: Record<ProblemKind, string> = {
+  computation: 'Computations',
   'broken-link': 'Broken links',
   'missing-type': 'Missing type',
   stale: 'Stale',
@@ -56,6 +58,8 @@ export interface ProblemContext {
   bundleRoot: (path: string) => string | null
   broken: BrokenLink[]
   read: (path: string) => Promise<string>
+  /** Whether a file exists in the open folder (any kind: scripts, images…). */
+  exists?: (path: string) => boolean
   /** List folders without an index.md (Settings › Editing). */
   missingIndex?: boolean
   now?: number
@@ -249,11 +253,35 @@ async function indexFiles(ctx: ProblemContext, okf: string[]): Promise<Problem[]
   return out
 }
 
+/** Attested Computations (OKF §10): a runtime, the computation, parameters that match it, and resources that exist. */
+async function computations(ctx: ProblemContext, okf: string[]): Promise<Problem[]> {
+  const out: Problem[] = []
+  for (const path of okf) {
+    const info = ctx.info(path)
+    if (!info || !isComputation(info)) continue
+    const text = await ctx.read(path).catch(() => null)
+    if (text === null) continue
+    const body = text.replace(/^---\n[\s\S]*?\n(---|\.\.\.)[ \t]*(\n|$)/, '')
+    const spec = computationSpec(info.data, body)
+    // With a `computation:` file, its parameters can't be checked against it here.
+    for (const message of computationIssues(spec, spec.computationPath ? undefined : spec.code).filter((m) => !(spec.computationPath && m.startsWith('No computation'))))
+      out.push({ kind: 'computation', path, line: keyLine(ctx, path, /^(runtime|parameters|executor|attester)\s*:/), message })
+    const where = (p: string) => (p.startsWith('/') ? join(ctx.bundleRoot(path) ?? ctx.root, p) : join(dirname(path), p))
+    for (const [label, key, p] of [['Executor', 'executor', spec.executor.resource], ['Attester', 'attester', spec.attester.resource], ['Computation file', 'computation', spec.computationPath]] as const) {
+      if (!p || /^[a-z][a-z0-9+.-]*:/i.test(p) || !ctx.exists) continue
+      const file = where(decodeURIComponent(p))
+      if (!ctx.exists(file)) out.push({ kind: 'computation', path, line: keyLine(ctx, path, new RegExp(`^${key}\\s*:`)), message: `${label} ${p} not found` })
+    }
+  }
+  return out
+}
+
 export async function findProblems(ctx: ProblemContext): Promise<Problem[]> {
   const now = ctx.now ?? Date.now()
   const okf = ctx.notes.filter((p) => ctx.isOkf(p))
   return [
     ...brokenLinks(ctx),
+    ...(await computations(ctx, okf)),
     ...missingTypes(ctx, okf),
     ...staleNotes(ctx, okf, now),
     ...(await citations(ctx, okf)),

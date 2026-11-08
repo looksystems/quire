@@ -14,6 +14,7 @@ import { linkEmbeds } from './embeds'
 import { highlight, prepareLanguages } from './highlight'
 import { dirname, join, safeDecode } from '../paths'
 import { slugify } from './slug'
+import { computationSpec, isComputation } from '../computation'
 import { actorName, isStale, lastVerified, noteInfo, relativeDate, shortDate, trustTier, type NoteInfo, type Source } from '../okf'
 
 export interface RenderEnv {
@@ -306,13 +307,25 @@ export async function renderMarkdown(src: string, env: RenderEnv): Promise<strin
   const renderEnv: Record<string, unknown> = { ...env, okfSources: new Map(info?.sources.filter((s) => s.id).map((s) => [s.id!, s])) }
   let html = md.render(body, renderEnv)
   // Under a card, Properties only when they hold more than the card already shows.
-  const extra = data ? Object.keys(data).some((k) => !CARD_KEYS.has(k)) : false
-  if (data && Object.keys(data).length && (!okf || extra)) html = renderProperties(data, env, !okf) + html
+  // A computation's own fields are in its panel.
+  const shown = data && isComputation(info) ? Object.fromEntries(Object.entries(data).filter(([k]) => !COMPUTATION_KEYS.has(k))) : data
+  const extra = shown ? Object.keys(shown).some((k) => !CARD_KEYS.has(k)) : false
+  if (shown && Object.keys(shown).length && (!okf || extra)) html = renderProperties(shown, env, !okf) + html
+  // An Attested Computation: how to run it and check a run (a panel mounted by the viewer).
+  if (okf && isComputation(info)) html = computationPlaceholder(data!, body, env) + html
   if (okf) html = renderCard(info!, env.docPath) + html
   const name = env.docPath.slice(env.docPath.lastIndexOf('/') + 1).toLowerCase()
   if (name === 'log.md') html = logTimeline(html)
   else if (name === 'index.md') html = indexEntries(html)
   return sanitize(html, env)
+}
+
+function computationPlaceholder(data: Record<string, unknown>, body: string, env: RenderEnv): string {
+  const spec = computationSpec(data, body)
+  const p = spec.computationPath
+  // `computation:` names a file (OKF §6.2): from the bundle's top with `/`, else next to the note.
+  const file = p && !/^[a-z][a-z0-9+.-]*:/i.test(p) ? (p.startsWith('/') ? join(env.root ?? dirname(env.docPath), p) : join(dirname(env.docPath), safeDecode(p))) : ''
+  return `<section class="okf-computation" data-spec="${esc(JSON.stringify(spec))}" data-file="${esc(file)}"></section>`
 }
 
 /** log.md (OKF §9): date headings get "3 days ago", and the page a timeline look. */
@@ -353,6 +366,7 @@ function renderSource(s: Source): string {
 
 /** Front-matter keys the concept card shows in full. */
 const CARD_KEYS = new Set(['type', 'title', 'description', 'status', 'resource'])
+const COMPUTATION_KEYS = new Set(['runtime', 'parameters', 'executor', 'attester', 'computation'])
 
 /** A title from the file name when there's none (OKF §4.1): "monthly-recurring-revenue.md" → "Monthly recurring revenue". */
 function titleFromFile(path: string): string {
