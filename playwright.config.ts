@@ -20,6 +20,8 @@ export default defineConfig({
     viewport: { width: 1600, height: 900 },
     locale: 'en-GB',
     timezoneId: 'Europe/London',
+    // Copy as Context scenarios read what was copied.
+    permissions: ['clipboard-read', 'clipboard-write'],
     trace: 'retain-on-failure',
   },
   webServer: {

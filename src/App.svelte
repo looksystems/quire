@@ -17,6 +17,7 @@
   import { modeFor } from './lib/query'
   import { isIndex, isLog, mergeIndex } from './lib/okf'
   import { findProblems, type Problem } from './lib/problems'
+  import { contextDocument, estimateTokens } from './lib/context'
   import { settings, type PageWidth } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
   import QuickOpen from './lib/components/QuickOpen.svelte'
@@ -266,6 +267,41 @@
       new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) }),
     ])
     notify('Copied note as rich text')
+  }
+
+  /**
+   * Edit › Copy … as Context: notes as one document for an AI chat. `note`: the note and
+   * the notes it links to; `folder`: every note in a folder (`bundle`: the active note's
+   * OKF bundle, else the open folder).
+   */
+  async function copyContext(what: { note: string } | { folder: string } | 'bundle') {
+    if (!root) return notify('Open a folder first')
+    let files: string[]
+    let base: string
+    let extra = ''
+    if (what === 'bundle' || 'folder' in what) {
+      const file = active.file
+      const dir = what === 'bundle' ? (file && isUnder(file, root) ? (notes.bundleRoot(file, root) ?? root) : root) : what.folder
+      // The folder's index.md first (what's here), then the rest by path.
+      files = index.markdownFiles.filter((f) => isUnder(f, dir)).sort((a, b) => Number(dirname(b) === dir && isIndex(b)) - Number(dirname(a) === dir && isIndex(a)) || a.localeCompare(b))
+      base = what === 'bundle' ? dir : (notes.bundleRoot(join(dir, 'index.md'), root) ?? root)
+      if (what !== 'bundle' && dir !== base) extra = `everything in “${relative(base, dir)}”`
+    } else {
+      const linked = notes.linksFrom(what.note).filter((p) => isMarkdown(p) && p !== what.note)
+      files = [what.note, ...linked]
+      base = notes.bundleRoot(what.note, root) ?? root
+      extra = linked.length ? `“${titles.of(what.note)}” and the ${linked.length === 1 ? 'note' : `${linked.length} notes`} it links to` : `“${titles.of(what.note)}”`
+    }
+    if (!files.length) return notify('No notes to copy')
+    const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!))
+    const docs = []
+    for (const f of files) docs.push({ source: relative(base, f), text: await readText(f).catch(() => '') })
+    const bundle = notes.isOkf(files[0], root) && notes.bundleRoot(files[0], root) === base
+    const name = titles.of(join(base, 'index.md')) || basename(base)
+    const text = contextDocument(docs, bundle ? `the OKF bundle “${name}”` : `the folder “${basename(base)}”`, extra)
+    await navigator.clipboard.writeText(text)
+    const unsaved = files.filter((f) => dirty.has(f)).length
+    notify(`Copied ${plural(files.length, 'note')} as context (about ${estimateTokens(text).toLocaleString()} tokens)${unsaved ? ` — ${plural(unsaved, 'unsaved note')} copied as last saved` : ''}`)
   }
 
   async function copyMarkdown() {
@@ -1322,6 +1358,9 @@
         { item: 'Separator' as const },
         { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(entry.path) },
         { id: 'copy', text: 'Copy Path', action: () => navigator.clipboard.writeText(entry.path) },
+        entry.is_dir
+          ? { id: 'context', text: 'Copy Folder as Context', action: () => void copyContext({ folder: entry.path }).catch((e) => notify(`Copy failed: ${e}`)) }
+          : { id: 'context', text: 'Copy Note and Linked Notes as Context', action: () => void copyContext({ note: entry.path }).catch((e) => notify(`Copy failed: ${e}`)) },
         ...edit,
       ],
     })
@@ -1416,6 +1455,11 @@
         return copyRich().catch((e) => notify(`Copy failed: ${e}`))
       case 'copy_markdown':
         return copyMarkdown().catch((e) => notify(`Copy failed: ${e}`))
+      case 'copy_context_note':
+        if (!active.file) return notify('Open a note first')
+        return copyContext({ note: active.file }).catch((e) => notify(`Copy failed: ${e}`))
+      case 'copy_context_bundle':
+        return copyContext('bundle').catch((e) => notify(`Copy failed: ${e}`))
       case 'command_palette':
         paletteLinkPreviews = await getLinkPreviewsAuto()
         quickOpen = false
@@ -1527,7 +1571,7 @@
     'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
     'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
     'show_files', 'show_outline', 'show_problems', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'width_narrow', 'width_medium', 'width_wide', 'width_full', 'width_custom', 'toggle_hidden', 'reload',
-    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'new_concept', 'okf_verify', 'okf_stable', 'okf_draft', 'okf_deprecated', 'okf_log', 'okf_index', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
+    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'new_concept', 'okf_verify', 'okf_stable', 'okf_draft', 'okf_deprecated', 'okf_log', 'okf_index', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown', 'copy_context_note', 'copy_context_bundle',
   ])
 
   function paletteCommands(): PaletteCommand[] {
@@ -1564,6 +1608,8 @@
       c('File', 'export_html', 'Export as HTML…'),
       c('Edit', 'copy_rich', 'Copy Note as Rich Text', '⌥⇧⌘C'),
       c('Edit', 'copy_markdown', 'Copy Note as Markdown'),
+      c('Edit', 'copy_context_note', 'Copy Note and Linked Notes as Context'),
+      c('Edit', 'copy_context_bundle', 'Copy Bundle as Context'),
       c('File', 'reveal', 'Reveal in Finder', '⌥⌘R'),
       c('File', 'open_external', 'Open in Default Editor', '⌘E'),
       c('File', 'close', 'Close Pane or Tab', '⌘W'),
@@ -1861,7 +1907,7 @@
 
   // Dev only: drive sidebar file operations from tests (their context menu is native).
   if (import.meta.env.DEV) (window as unknown as { __root: () => string | null }).__root = () => opened
-  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast, showOverview, folderIndex, updateIndexes }
+  if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { copyContext, trashEntry, moveEntry, renameEntry, renameTag, undoLast, showOverview, folderIndex, updateIndexes }
 
   onMount(() => {
     const unlisten: Array<Promise<() => void>> = [

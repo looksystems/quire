@@ -29,6 +29,8 @@ export const MENU: Record<string, string> = {
   'Find in Files': 'find_in_files',
   'Show Files': 'show_files',
   'Show Problems': 'show_problems',
+  'Copy Note and Linked Notes as Context': 'copy_context_note',
+  'Copy Bundle as Context': 'copy_context_bundle',
   'Graph View': 'toggle_graph',
   'New Concept…': 'new_concept',
   'Mark Verified': 'okf_verify',
@@ -100,6 +102,11 @@ export class World {
     if (!id) throw new Error(`No menu item "${label}" in e2e/steps/world.ts`)
     await this.page.evaluate((id) => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id }), id)
     await this.settle()
+  }
+
+  /** What's on the clipboard. */
+  clipboard(): Promise<string> {
+    return this.page.evaluate(() => navigator.clipboard.readText())
   }
 
   /** Call one of the app's dev-only file operations (window.__files). */

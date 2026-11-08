@@ -160,6 +160,17 @@ export class NoteIndexState {
     this.version++
   }
 
+  /** The notes and files a note links to (that exist), in the order first linked. */
+  linksFrom(path: string): string[] {
+    void this.version
+    const out: { to: string; line: number }[] = []
+    for (const [to, list] of this.#backlinks) {
+      const first = list.filter((b) => b.from === path).sort((a, b) => a.mention.line - b.mention.line)[0]
+      if (first) out.push({ to, line: first.mention.line })
+    }
+    return out.sort((a, b) => a.line - b.line).map((o) => o.to)
+  }
+
   /** Links (in notes, to notes or files) whose target doesn't exist. */
   brokenLinks(): BrokenLink[] {
     void this.version

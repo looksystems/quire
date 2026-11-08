@@ -93,6 +93,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .copy()
         .item(&item(app, "copy_rich", "Copy Note as Rich Text", Some("CmdOrCtrl+Alt+Shift+C"))?)
         .item(&item(app, "copy_markdown", "Copy Note as Markdown", None)?)
+        .item(&item(app, "copy_context_note", "Copy Note and Linked Notes as Context", None)?)
+        .item(&item(app, "copy_context_bundle", "Copy Bundle as Context", None)?)
         .paste()
         .select_all()
         .separator()

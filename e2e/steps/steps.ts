@@ -414,3 +414,25 @@ Then(/^the sidebar counts (\d+) notes?$/, async ({ world }, n: string) => {
 Given('the vault is an Obsidian vault', async ({ world }) => {
   world.mkdir('.obsidian')
 })
+
+// ---------- copy as context ----------
+
+Then('the clipboard contains {string}', async ({ world }, text: string) => {
+  await expect.poll(() => world.clipboard()).toContain(text)
+})
+
+Then('the clipboard doesn\'t contain {string}', async ({ world }, text: string) => {
+  expect(await world.clipboard()).not.toContain(text)
+})
+
+Then(/^the clipboard holds (\d+) documents?$/, async ({ world }, n: string) => {
+  await expect.poll(async () => ((await world.clipboard()).match(/<document index=/g) ?? []).length).toBe(Number(n))
+})
+
+When('I copy the folder {string} as context', async ({ world }, rel: string) => {
+  await world.files('copyContext', { folder: world.abs(rel) })
+})
+
+Then('the first document is {string}', async ({ world }, source: string) => {
+  await expect.poll(async () => /<document index="1">\n<source>([^<]*)<\/source>/.exec(await world.clipboard())?.[1]).toBe(source)
+})
