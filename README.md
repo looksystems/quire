@@ -2,6 +2,8 @@
 
 A fast macOS Markdown viewer built with Tauri 2 + Svelte 5.
 
+**New to Quire?** Read the [user guide](docs/guide/README.md) — or open `docs/guide` in Quire.
+
 ## Features
 
 - **Rendering:** CommonMark + GFM (markdown-it), Shiki syntax highlighting (VS Code grammars, light/dark), KaTeX math, footnotes, task lists, front matter shown as properties.

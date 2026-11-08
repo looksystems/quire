@@ -1,0 +1,37 @@
+# Problems
+
+View › Show Problems (⇧⌘M) — or the ⚠ count in the sidebar's status bar — lists what's wrong in the open folder, grouped by kind. Click a problem to open the note (a broken link is highlighted); click its fix button to fix it. The list checks again whenever files change, and only appears in the status bar when there's something to see.
+
+## What it finds
+
+**Everywhere:**
+
+| Problem | Fix |
+| --- | --- |
+| **A link that leads nowhere** — a note, image or file that doesn't exist | **Link to “…”** when exactly one note has that name or title; **Create “….md”** for a note that isn't written yet |
+| **A link with the wrong path** — a Markdown link Quire only follows because it finds the note by name; GitHub and other apps won't | **Link to “…”**, fixing the path |
+
+**In OKF bundles:**
+
+| Problem | Fix |
+| --- | --- |
+| **No type** | **Set Type to “…”** when the folder's other concepts agree on one |
+| **Stale** — `stale_after` has passed | **Mark Verified**: adds your verification and moves `stale_after` on by the same interval as before (90 days if there's nothing to go by) |
+| **A source never cited** — a `sources` entry no `[^id]` refers to | — (opens the line) |
+| **A citation without a source** — `[^id]` with neither a source nor a footnote | — |
+| **An index.md that doesn't list everything** in its folder | **Update index.md…**, after showing the changes |
+| **A computation that doesn't add up** — no runtime or no query; an `@parameter` used but not declared, or declared but unused; an executor, attester or computation file that doesn't exist | — |
+| **A folder without an index.md** (only with Settings › Editing › List bundle folders without an index.md in Problems) | **Create index.md…** |
+
+The index groups also have **Update All…**, which updates every index file in the bundle after one preview.
+
+## Notes on fixes
+
+- Every fix can be undone with ⌘Z.
+- A note with unsaved changes isn't changed — save it first.
+- Checks read the saved version of each note.
+- Stale concepts are fixed one at a time on purpose: marking something verified says you've checked it.
+
+---
+
+Next: [Sharing and exporting](<08 Sharing and exporting.md>)
