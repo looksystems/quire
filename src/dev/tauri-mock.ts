@@ -43,6 +43,7 @@ mockIPC(
       case 'import_attachment':
       case 'resolve_path':
       case 'path_kind':
+      case 'files_modified':
       case 'project_roots':
         return devfs(cmd, payload)
       case 'open_window': {

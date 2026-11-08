@@ -48,6 +48,7 @@
     openWindow,
     pathKind,
     projectRoots,
+    filesModified,
     resolvePath,
     setAppearance,
     setWindowEmpty,
@@ -305,7 +306,7 @@
     const text = contextDocument(docs, bundle ? `the OKF bundle “${name}”` : `the folder “${basename(base)}”`, extra)
     const tokens = estimateTokens(text)
     // Bigger than many chats take in one message: say so before filling the clipboard.
-    if (tokens > CONTEXT_WARN_TOKENS) {
+    if (tokens > contextWarnTokens()) {
       const answer = await message(`That’s about ${tokens.toLocaleString()} tokens — more than many AI chats accept at once. You could copy a folder, or a note and its links, instead.`, {
         title: `Copy ${plural(files.length, 'note')} as context?`,
         kind: 'warning',
@@ -318,8 +319,8 @@
     notify(`Copied ${plural(files.length, 'note')} as context (about ${estimateTokens(text).toLocaleString()} tokens)${unsaved ? ` — ${plural(unsaved, 'unsaved note')} copied as last saved` : ''}`)
   }
 
-  /** Above this, Copy as Context checks first. */
-  const CONTEXT_WARN_TOKENS = 100_000
+  /** Above this, Copy as Context checks first (tests lower it, in development builds only). */
+  const contextWarnTokens = () => (import.meta.env.DEV && (window as unknown as { __contextWarnTokens?: number }).__contextWarnTokens) || 100_000
 
   async function copyMarkdown() {
     if (!active.file) return
@@ -1079,6 +1080,8 @@
 
   let problems = $state<Problem[]>([])
   let checkingProblems = $state(false)
+  /** Notes as last read for Problems, by when they were modified: unchanged files aren't read again. */
+  const problemTexts = new Map<string, { modified: number; text: string }>()
   let problemRun = 0
   let problemTimer = 0
 
@@ -1091,6 +1094,11 @@
     const run = ++problemRun
     checkingProblems = true
     try {
+      // One call for every note's modified time; then only changed notes are read.
+      const files = index.markdownFiles
+      const stamps = await filesModified(files)
+      const modified = new Map(files.map((f, i) => [f, stamps[i]]))
+      for (const p of problemTexts.keys()) if (!modified.has(p)) problemTexts.delete(p)
       const found = await findProblems({
         root: r,
         notes: index.markdownFiles,
@@ -1105,11 +1113,17 @@
             const t = views[q.id]?.unsavedText()
             if (t !== null && t !== undefined) return t
           }
-          return readText(p)
+          const at = modified.get(p)
+          const known = problemTexts.get(p)
+          if (known && at != null && known.modified === at) return known.text
+          const text = await readText(p)
+          if (at != null) problemTexts.set(p, { modified: at, text })
+          return text
         },
         exists: (p) => index.has(p),
         missingIndex: settings.current.problemsMissingIndex,
         links: notes.linksTouching(() => true).map((l) => ({ from: l.from, to: l.to, mention: l.mention })),
+        selfLinks: notes.selfLinks(),
         headings: (text) => headingList(text),
         orphans: settings.current.problemsOrphans,
       })

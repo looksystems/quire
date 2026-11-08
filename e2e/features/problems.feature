@@ -113,3 +113,21 @@ Feature: The Problems list
   Scenario: Searching for notes with problems
     When I search for "has:problems"
     Then the results are "Broken SQL, Churn, Links, Old Metric, Revenue, problems"
+
+  Scenario: Links to a note's own headings are checked too
+    Given the vault has "self.md" with:
+      """
+      # Self
+
+      ## Details
+
+      See [[#Details]], [up](#self) and [down](#detail).
+      """
+    And I open "self.md"
+    When I open the problems list
+    Then the problems list shows "#detail isn’t a heading in this note"
+    And the fix for "#detail isn’t a heading in this note" is "Link to #details"
+    And the problems list doesn't show "#Details isn’t"
+    And the problems list doesn't show "#self isn’t"
+    When I fix "#detail isn’t a heading in this note"
+    Then "self.md" contains "[down](#details)"

@@ -525,3 +525,7 @@ Then('Quick Open doesn\'t list {string}', async ({ world }, name: string) => {
   const names = await quickOpen(world)
   await expect(names.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(0)
 })
+
+Given('copying as context checks first above {int} tokens', async ({ world }, n: number) => {
+  await world.page.evaluate((n) => ((window as any).__contextWarnTokens = n), n)
+})

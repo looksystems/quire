@@ -48,6 +48,18 @@ describe('filling in parameters', () => {
     expect(sqlLiteral("O'Brien", 'string', 'postgres')).toBe("'O''Brien'")
   })
 
+  test('each database its own way', () => {
+    expect(sqlLiteral('2026-03-01', 'date', 'snowflake')).toBe("DATE '2026-03-01'")
+    expect(sqlLiteral('2026-03-01', 'date', 'sqlite')).toBe("'2026-03-01'")
+    expect(sqlLiteral('2026-03-01', 'date', 'dbt')).toBe("'2026-03-01'")
+    expect(sqlLiteral('2026-03-01T10:00:00', 'datetime', 'bigquery')).toBe("DATETIME '2026-03-01T10:00:00'")
+    expect(sqlLiteral('2026-03-01T10:00:00Z', 'timestamp', 'duckdb')).toBe("TIMESTAMP '2026-03-01T10:00:00Z'")
+    expect(sqlLiteral('true', 'boolean', 'sqlserver')).toBe('1')
+    expect(sqlLiteral('no', 'boolean', 'clickhouse')).toBe('false')
+    expect(sqlLiteral("it's", 'string', 'clickhouse')).toBe("'it\\'s'")
+    expect(sqlLiteral("it's", 'string', 'mysql')).toBe("'it''s'")
+  })
+
   test('only the parameters are replaced', () => {
     const out = bindParameters(code, spec.parameters, { month: '2026-03-01' }, 'bigquery')
     expect(out).toContain("WHERE month = DATE '2026-03-01' -- a comment")

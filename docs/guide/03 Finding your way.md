@@ -34,6 +34,8 @@ Click a chip to show just that. To combine:
 | ⌥-click | excludes it |
 | modifier-click again | takes it out |
 
+![Find in Files filtering type:Metric -status:deprecated: the Metric chip outlined, Deprecated struck through, and two matching notes](images/search-filters.png)
+
 Applied chips are outlined, excluded ones struck through. The same works on a `#tag` in a note and on the pills of a concept's card.
 
 You can also type filters in the box: terms side by side must all match, `OR` (or `|`) joins alternatives, `-` excludes — `#finance -#draft`, `type:Metric OR type:Playbook #finance`.

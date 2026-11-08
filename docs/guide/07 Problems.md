@@ -1,6 +1,9 @@
 # Problems
 
-View › Show Problems (⇧⌘M) — or the ⚠ count in the sidebar's status bar — lists what's wrong in the open folder, grouped by kind. Click a problem to open the note (a broken link is highlighted); click its fix button to fix it. The list checks again whenever files change, and only appears in the status bar when there's something to see.
+View › Show Problems (⇧⌘M) — or the ⚠ count in the sidebar's status bar — lists what's wrong in the open folder, grouped by kind.
+
+![The Problems list beside a note: broken links with Link to and Create fixes, links to missing headings, and computation problems](images/problems.png)
+ Click a problem to open the note (a broken link is highlighted); click its fix button to fix it. The list checks again whenever files change, and only appears in the status bar when there's something to see.
 
 ## What it finds
 
@@ -10,7 +13,7 @@ View › Show Problems (⇧⌘M) — or the ⚠ count in the sidebar's status ba
 | --- | --- |
 | **A link that leads nowhere** — a note, image or file that doesn't exist | **Link to “…”** when exactly one note has that name or title; **Create “….md”** for a note that isn't written yet |
 | **A link with the wrong path** — a Markdown link Quire only follows because it finds the note by name; GitHub and other apps won't | **Link to “…”**, fixing the path |
-| **A link to a heading that isn't there** — `[x](note.md#setup)` or `[[Note#Setup]]` when the note has no such heading | **Link to #…** when one heading is clearly the one meant |
+| **A link to a heading that isn't there** — `[x](note.md#setup)`, `[[Note#Setup]]`, or within a note `[[#Setup]]` and `[x](#setup)`, when there's no such heading | **Link to #…** when one heading is clearly the one meant |
 | **A note nothing links to** (only with Settings › Editing › List notes nothing links to in Problems; index, log and README files are left out) | — |
 
 **In OKF bundles:**

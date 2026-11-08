@@ -23,6 +23,8 @@ Often the note you open is part of something larger: an OKF bundle, an Obsidian 
 > **metrics** is inside the OKF bundle **kb**.  
 > **Open “kb”** · **Always** · **Never** · ×
 
+![A note from a bundle's metrics folder, with the banner in the corner offering to open the whole bundle](images/bundle-banner.png)
+
 - **Open “kb”** switches the window to the larger folder, keeping your note open.
 - **Always** opens the larger folder from now on, without asking.
 - **Never** stops offering.

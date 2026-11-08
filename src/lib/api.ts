@@ -95,6 +95,7 @@ export const openSettings = () => invoke<void>('open_settings')
 /** Run a native menu command by id (used by the command palette). */
 export const menuAction = (id: string) => invoke<void>('menu_action', { id })
 
+export const filesModified = (paths: string[]) => invoke<(number | null)[]>('files_modified', { paths }).catch(() => paths.map(() => null))
 export const fileModified = (path: string) => invoke<number | null>('file_modified', { path }).catch(() => null)
 
 // ---------- find in files ----------
@@ -214,6 +215,8 @@ export interface NoteMeta {
   path: string
   links: Mention[]
   tags: Mention[]
+  /** Links to the note's own headings (`[[#Heading]]`, `[x](#id)`); `value` is the fragment. */
+  anchors?: Mention[]
 }
 
 export const scanNotes = (files: string[]) => invoke<NoteMeta[]>('scan_notes', { files })

@@ -43,3 +43,15 @@ Feature: Copying notes as context for an AI chat
     Then the clipboard contains "“Churn Rate” and the note it links to and the 2 notes linking to it"
     And the clipboard contains "<source>log.md</source>"
     And the clipboard contains "<source>metrics/index.md</source>"
+
+  Scenario: Copying a lot asks first
+    Given I open "metrics/churn-rate.md"
+    And copying as context checks first above 500 tokens
+    And I will answer "Cancel"
+    When I choose "Copy Bundle as Context"
+    Then I was asked "Copy 15 notes as context?"
+    And the question said "more than many AI chats accept at once"
+    And the clipboard doesn't contain "<documents>"
+    Given I will answer "Copy Anyway"
+    When I choose "Copy Bundle as Context"
+    Then the clipboard holds 15 documents

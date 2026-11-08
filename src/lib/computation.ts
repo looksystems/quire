@@ -97,17 +97,47 @@ function stripStringsAndComments(code: string): string {
 const RUNTIME_NAMES: Record<string, string> = { bigquery: 'BigQuery', postgres: 'PostgreSQL', postgresql: 'PostgreSQL', dbt: 'dbt', python: 'Python', looker: 'Looker', snowflake: 'Snowflake', duckdb: 'DuckDB', mysql: 'MySQL', sqlite: 'SQLite' }
 export const runtimeName = (r: string) => RUNTIME_NAMES[r.toLowerCase()] ?? r
 
-/** A parameter's value as a SQL literal, for its type. */
+/**
+ * How databases write literals. `typed`: `DATE '…'` / `TIMESTAMP '…'` (standard SQL);
+ * `backslash`: strings escape quotes with `\'` (otherwise by doubling them);
+ * `bool`: how true and false are written.
+ */
+const DIALECTS: Record<string, { typed: boolean; backslash: boolean; bool: [string, string] }> = {
+  bigquery: { typed: true, backslash: true, bool: ['TRUE', 'FALSE'] },
+  postgres: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  postgresql: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  redshift: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  snowflake: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  duckdb: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  trino: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  presto: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  athena: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  databricks: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  spark: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  clickhouse: { typed: false, backslash: true, bool: ['true', 'false'] },
+  mysql: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  mariadb: { typed: true, backslash: false, bool: ['TRUE', 'FALSE'] },
+  sqlserver: { typed: false, backslash: false, bool: ['1', '0'] },
+  mssql: { typed: false, backslash: false, bool: ['1', '0'] },
+  oracle: { typed: true, backslash: false, bool: ['1', '0'] },
+  sqlite: { typed: false, backslash: false, bool: ['1', '0'] },
+}
+/** Anything else (dbt, Looker, an unknown runtime): plain standard literals. */
+const PLAIN = { typed: false, backslash: false, bool: ['TRUE', 'FALSE'] as [string, string] }
+export const dialectOf = (runtime = '') => DIALECTS[runtime.trim().toLowerCase()] ?? PLAIN
+
+/** A parameter's value as a SQL literal, for its type and the runtime's database. */
 export function sqlLiteral(value: string, type: string, runtime = ''): string {
   const t = type.toLowerCase()
   const v = value.trim()
+  const d = dialectOf(runtime)
   if (/^(int|integer|int64|bigint|smallint|number|numeric|float|float64|double|decimal)$/.test(t) && /^[-+]?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(v)) return v
-  if (/^(bool|boolean)$/.test(t)) return /^(true|1|yes)$/i.test(v) ? 'TRUE' : 'FALSE'
-  const quoted = `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
-  const typed = runtime.toLowerCase() === 'bigquery' || runtime.toLowerCase() === 'postgres' || runtime.toLowerCase() === 'postgresql'
-  if (t === 'date' && typed) return `DATE ${quoted}`
-  if ((t === 'timestamp' || t === 'datetime') && typed) return `${t.toUpperCase()} ${quoted}`
-  return runtime.toLowerCase() === 'bigquery' ? quoted : `'${v.replace(/'/g, "''")}'`
+  if (/^(bool|boolean)$/.test(t)) return /^(true|1|yes)$/i.test(v) ? d.bool[0] : d.bool[1]
+  const quoted = d.backslash ? `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` : `'${v.replace(/'/g, "''")}'`
+  if (d.typed && t === 'date') return `DATE ${quoted}`
+  // As typed (ISO 8601 with T is read by all of them); BigQuery has a DATETIME type of its own.
+  if (d.typed && (t === 'timestamp' || t === 'datetime')) return `${t === 'datetime' && runtime.trim().toLowerCase() === 'bigquery' ? 'DATETIME' : 'TIMESTAMP'} ${quoted}`
+  return quoted
 }
 
 /** The computation with each parameter replaced by its value (to paste into a console). */

@@ -80,6 +80,8 @@ export class NoteIndexState {
   /** isOkf answers per bundle (cleared on rebuild). */
   #okfCache = new Map<string, boolean>()
   #broken: BrokenLink[] = []
+  /** Links to a note's own headings. */
+  #selfLinks: { from: string; mention: Mention }[] = []
   #timer = 0
   #run = 0
 
@@ -129,6 +131,7 @@ export class NoteIndexState {
     const backlinks = new Map<string, Backlink[]>()
     const tags = new Map<string, { path: string; mention: Mention }[]>()
     const broken: BrokenLink[] = []
+    this.#selfLinks = metas.flatMap((note) => (note.anchors ?? []).map((mention) => ({ from: note.path, mention })))
     for (const note of metas) {
       for (const m of note.links) {
         const bundle = this.bundleRoot(note.path, root)
@@ -171,6 +174,12 @@ export class NoteIndexState {
       if (first) out.push({ to, line: first.mention.line })
     }
     return out.sort((a, b) => a.line - b.line).map((o) => o.to)
+  }
+
+  /** Links to a note's own headings (`[[#Heading]]`, `[x](#id)`). */
+  selfLinks(): { from: string; mention: Mention }[] {
+    void this.version
+    return this.#selfLinks
   }
 
   /** Links (in notes, to notes or files) whose target doesn't exist. */

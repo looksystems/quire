@@ -109,6 +109,18 @@ describe('findProblems', () => {
     expect(on.filter((p) => p.kind === 'orphan').map((p) => p.path).sort()).toEqual(['/kb/links.md', '/kb/metrics/churn.md', '/kb/metrics/old.md'])
   })
 
+  test('links to a note’s own headings', async () => {
+    const selfLinks = [
+      { from: '/kb/metrics/revenue.md', mention: mention('[[#Definition]]', 'Definition', 9) },
+      { from: '/kb/metrics/revenue.md', mention: mention('[x](#definitions)', 'definitions', 10) },
+    ]
+    const found = (await findProblems(bundle({ selfLinks }))).filter((p) => p.kind === 'broken-heading' && p.path === '/kb/metrics/revenue.md')
+    expect(found.map((p) => p.message)).toEqual(['#definitions isn’t a heading in this note'])
+    expect(found[0].fix).toMatchObject({ kind: 'reanchor', to: 'definition' })
+    expect(linkFragment('[[#Definition]]')).toBe('Definition')
+    expect(linkFragment('[x](#definitions)')).toBe('definitions')
+  })
+
   test('outside OKF bundles only links are checked', async () => {
     const found = await findProblems(bundle({ isOkf: () => false }))
     expect(new Set(found.map((p) => p.kind))).toEqual(new Set(['broken-heading']))

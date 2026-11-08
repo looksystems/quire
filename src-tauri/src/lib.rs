@@ -267,6 +267,12 @@ fn path_kind(path: String) -> &'static str {
     }
 }
 
+/// Last-modified times of many files at once (ms since the epoch; None if missing).
+#[tauri::command]
+fn files_modified(paths: Vec<String>) -> Vec<Option<u64>> {
+    paths.into_iter().map(file_modified).collect()
+}
+
 /// Last-modified time of a file, in ms since the epoch.
 #[tauri::command]
 fn file_modified(path: String) -> Option<u64> {
@@ -350,6 +356,7 @@ pub fn run() {
             open_local,
             embed_host::embed_port,
             file_modified,
+            files_modified,
             menu_action,
             quick_look_file,
             default_app::default_app_status,

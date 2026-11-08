@@ -26,6 +26,8 @@ pub struct NoteMeta {
     pub path: String,
     pub links: Vec<Mention>,
     pub tags: Vec<Mention>,
+    /// Links to the note's own headings (`[[#Heading]]`, `[x](#id)`); `value` is the fragment.
+    pub anchors: Vec<Mention>,
     /// The YAML between the `---` lines at the top, if any (parsed by the app).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub front: Option<String>,
@@ -33,6 +35,7 @@ pub struct NoteMeta {
 
 static WIKILINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!?\[\[([^\]\|#\n]*)(?:#[^\]\|\n]*)?(?:\|[^\]\n]*)?\]\]").unwrap());
 static MDLINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#).unwrap());
+static SELF_WIKILINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!?\[\[#([^\]\|\n]+)(?:\|[^\]\n]*)?\]\]").unwrap());
 static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[\s(,])#([\p{L}\p{N}_\-/]+)").unwrap());
 static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})").unwrap());
 static INLINE_CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"`+[^`]*`+").unwrap());
@@ -114,6 +117,7 @@ pub fn scan(path: &str, text: &str) -> NoteMeta {
     let lines: Vec<&str> = text.lines().collect();
     let (body_start, fm_tags) = front_matter_tags(&lines);
     let mut links = Vec::new();
+    let mut anchors = Vec::new();
     let mut tags: Vec<Mention> = fm_tags
         .into_iter()
         .map(|(t, n)| {
@@ -147,10 +151,21 @@ pub fn scan(path: &str, text: &str) -> NoteMeta {
                 links.push(mention(line, n, target.to_string(), m.start(), m.end()));
             }
         }
+        for c in SELF_WIKILINK.captures_iter(&masked) {
+            let m = c.get(0).unwrap();
+            anchors.push(mention(line, n, c[1].trim().to_string(), m.start(), m.end()));
+        }
         for c in MDLINK.captures_iter(&masked) {
             let target = &c[1];
             let lower = target.to_ascii_lowercase();
-            if target.starts_with('#') || lower.contains("://") || lower.starts_with("mailto:") || lower.starts_with("data:") {
+            if let Some(fragment) = target.strip_prefix('#') {
+                if !fragment.is_empty() {
+                    let m = c.get(0).unwrap();
+                    anchors.push(mention(line, n, percent_decode(fragment), m.start(), m.end()));
+                }
+                continue;
+            }
+            if lower.contains("://") || lower.starts_with("mailto:") || lower.starts_with("data:") {
                 continue;
             }
             let file = target.split('#').next().unwrap_or("");
@@ -170,7 +185,7 @@ pub fn scan(path: &str, text: &str) -> NoteMeta {
         }
     }
     let front = (body_start > 0).then(|| lines[1..body_start - 1].join("\n"));
-    NoteMeta { path: path.to_string(), links, tags, front }
+    NoteMeta { path: path.to_string(), links, tags, anchors, front }
 }
 
 #[tauri::command]
@@ -190,6 +205,15 @@ pub async fn scan_notes(files: Vec<String>) -> Result<Vec<NoteMeta>, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn links_to_own_headings() {
+        let m = super::scan("/n.md", "# Setup\n\nSee [[#Setup|above]] and [x](#set%20up), not [y](other.md#z) or `[[#code]]`.\n");
+        let a: Vec<_> = m.anchors.iter().map(|x| x.value.as_str()).collect();
+        assert_eq!(a, ["Setup", "set up"]);
+        assert_eq!(m.links.len(), 1);
+    }
+
     use super::*;
 
     #[test]

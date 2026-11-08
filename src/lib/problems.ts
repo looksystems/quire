@@ -69,6 +69,8 @@ export interface ProblemContext {
   missingIndex?: boolean
   /** Links that lead somewhere (for links to headings, and notes nothing links to). */
   links?: { from: string; to: string; mention: Mention }[]
+  /** Links to a note's own headings (`[[#Heading]]`, `[x](#id)`). */
+  selfLinks?: { from: string; mention: Mention }[]
   /** A note's headings: their text and the id the page gives them. */
   headings?: (text: string) => { text: string; anchor: string }[]
   /** List notes nothing links to (Settings › Editing). */
@@ -312,10 +314,11 @@ export function headingMatches(fragment: string, h: { text: string; anchor: stri
 
 /** Links to a heading the note doesn't have, with the one heading meant when it's clear. */
 async function headingLinks(ctx: ProblemContext, read: (p: string) => Promise<string | null>): Promise<Problem[]> {
-  if (!ctx.links || !ctx.headings) return []
+  if ((!ctx.links && !ctx.selfLinks) || !ctx.headings) return []
   const out: Problem[] = []
   const cache = new Map<string, { text: string; anchor: string }[] | null>()
-  for (const { from, to, mention } of ctx.links) {
+  const all = [...(ctx.links ?? []), ...(ctx.selfLinks ?? []).map((l) => ({ ...l, to: l.from }))]
+  for (const { from, to, mention } of all) {
     if (!/\.(md|markdown)$/i.test(to)) continue
     const markup = mention.text.slice(mention.start, mention.end)
     const fragment = markup ? linkFragment(markup) : null
@@ -332,7 +335,8 @@ async function headingLinks(ctx: ProblemContext, read: (p: string) => Promise<st
       const b = loose(h.text)
       return !!a && !!b && (b.includes(a) || a.includes(b))
     })
-    const p: Problem = { kind: 'broken-heading', path: from, line: mention.line, mention, message: `#${fragment} isn’t a heading in “${basename(to).replace(/\.(md|markdown)$/i, '')}”` }
+    const where = to === from ? 'this note' : `“${basename(to).replace(/\.(md|markdown)$/i, '')}”`
+    const p: Problem = { kind: 'broken-heading', path: from, line: mention.line, mention, message: `#${fragment} isn’t a heading in ${where}` }
     if (near.length === 1) {
       const next = wiki ? near[0].text : near[0].anchor
       p.fix = { kind: 'reanchor', mention, from: fragment, to: next, label: `Link to #${next}`, detail: `The heading “${near[0].text}”` }

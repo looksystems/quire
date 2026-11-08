@@ -89,6 +89,8 @@ export class World {
     if (this.answers.length) q.set('answers', JSON.stringify(this.answers.splice(0)))
     await this.page.goto(`/?${q}`)
     await expect(this.page.locator('.doc-area:not(.hidden) .markdown-body')).toBeVisible()
+    // The test browser's clipboard outlives a page: start each scenario with it empty.
+    await this.page.evaluate(() => navigator.clipboard.writeText('')).catch(() => {})
     await this.settle()
   }
 

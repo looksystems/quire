@@ -17,6 +17,8 @@ A note with a `type` is a concept, and opens with a **card**:
 - who wrote and verified it, and when;
 - a banner for drafts, deprecated and stale concepts.
 
+![The card for a metric: its type and trust, title, description, resource, who verified and wrote it, how long it stays fresh, and its sources](images/concept-card.png)
+
 The rest of the front matter is in a collapsed **Properties** box below it. Every pill on the card is a search — click **Metric** to see every metric, or **Stale** to see what's out of date (⌘-, ⇧- and ⌥-click combine them, as in [search](<03 Finding your way.md>)).
 
 ### Trust and freshness
@@ -71,9 +73,14 @@ An **Attested Computation** is a concept holding a sanctioned way to compute a v
 
 Quire shows a panel under a computation's card:
 
+![The panel for a BigQuery computation: the month parameter filled in, the executor and attester, and a receipt that checks out](images/computation.png)
+
+
 - **Runtime** (BigQuery, dbt, …) and a box for each **parameter** (dates as `YYYY-MM-DD`). **Copy with Values** copies the query with your values filled in (`@month` becomes `DATE '2026-03-01'`), ready to paste into a console. Parameters can be written `@name` (BigQuery), `:name` (most SQL drivers) or `{{ name }}` / `{{ var('name') }}` (dbt and other templates).
 - **Run with** and **Checked by**: links to the executor and attester, and the fields a run returns.
 - **Check a receipt:** paste the JSON receipt a run returned, and optionally the value you were shown. Quire checks the receipt has every field, that the SQL that ran is this computation (ignoring comments, spacing and keyword case) and that the value matches the receipt's result — then says **The receipt checks out** or **Don't trust this result**, with the reasons. With the parameters filled in above, it also accepts SQL that ran with those values written in, and compares any `parameters` the receipt reports with yours.
+
+Values are written the way the runtime's database expects: `DATE '2026-03-01'` for BigQuery, Postgres, Snowflake, DuckDB, MySQL and the like, a plain `'2026-03-01'` for SQLite, SQL Server and template runtimes such as dbt; `1`/`0` for booleans where there's no `TRUE`.
 
 Quire never runs the query itself.
 

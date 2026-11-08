@@ -143,11 +143,13 @@ function devFs(): Plugin {
       for (const d of up(start)) if (fs.existsSync(path.join(d, '.obsidian')) && fs.statSync(path.join(d, '.obsidian')).isDirectory()) { vault = d; break }
       return { okf: okf ?? (top !== start ? top : null), git, vault }
     },
+    files_modified: ({ paths }) => (paths as string[]).map((p) => (fs.existsSync(p) ? Math.round(fs.statSync(p).mtimeMs) : null)),
     path_kind: ({ path: p }) => (!fs.existsSync(p) ? 'missing' : fs.statSync(p).isDirectory() ? 'dir' : 'file'),
     // Rough port of src-tauri/src/notes.rs (links + tags), for exercising the UI in a browser.
     scan_notes: ({ files }) =>
       (files as string[]).map((p) => {
         const links: unknown[] = []
+        const anchors: unknown[] = []
         const tags: unknown[] = []
         let fence = false
         const lines = fs.readFileSync(p, 'utf8').split('\n')
@@ -177,9 +179,15 @@ function devFs(): Plugin {
           const masked = line.replace(/`+[^`]*`+/g, (c) => ' '.repeat(c.length))
           for (const m of masked.matchAll(/!?\[\[([^\]|#\n]*)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g))
             if (m[1].trim()) links.push({ value: m[1].trim(), line: i + 1, text: line, start: m.index!, end: m.index! + m[0].length })
+          for (const m of masked.matchAll(/!?\[\[#([^\]|\n]+)(?:\|[^\]\n]*)?\]\]/g))
+            anchors.push({ value: m[1].trim(), line: i + 1, text: line, start: m.index!, end: m.index! + m[0].length })
           for (const m of masked.matchAll(/!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
             const t = m[1]
-            if (t.startsWith('#') || t.includes('://') || /^mailto:/i.test(t)) continue
+            if (t.startsWith('#')) {
+              if (t.length > 1) anchors.push({ value: decodeURIComponent(t.slice(1)), line: i + 1, text: line, start: m.index!, end: m.index! + m[0].length })
+              continue
+            }
+            if (t.includes('://') || /^mailto:/i.test(t)) continue
             const file = decodeURIComponent(t.split('#')[0])
             if (file) links.push({ value: file, line: i + 1, text: line, start: m.index!, end: m.index! + m[0].length })
           }
@@ -192,7 +200,7 @@ function devFs(): Plugin {
             }
           }
         })
-        return { path: p, links, tags, front }
+        return { path: p, links, tags, anchors, front }
       }),
     // Mirrors src-tauri/src/search.rs closely enough to exercise the UI.
     search_files: ({ files, query, opts }) => {
