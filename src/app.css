@@ -124,7 +124,8 @@ kbd {
   height: 24px;
   flex: none;
   margin-top: auto;
-  padding: 0 6px 0 12px;
+  /* Clear of the window's rounded bottom-left corner. */
+  padding: 0 6px 0 18px;
   border-top: 1px solid var(--border);
   font-size: 11px;
   color: var(--fg-faint);

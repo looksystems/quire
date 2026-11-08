@@ -200,13 +200,13 @@
     <button class="icon-btn" title="Settings (⌘,)" aria-label="Settings" onclick={onsettings}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
         <path
-          d="M6.9 1.75h2.2l.35 1.8c.42.15.8.37 1.15.64l1.73-.6 1.1 1.9-1.38 1.2a4.6 4.6 0 0 1 0 1.32l1.38 1.2-1.1 1.9-1.73-.6c-.35.27-.73.49-1.15.64l-.35 1.8H6.9l-.35-1.8a4.5 4.5 0 0 1-1.15-.64l-1.73.6-1.1-1.9 1.38-1.2a4.6 4.6 0 0 1 0-1.32l-1.38-1.2 1.1-1.9 1.73.6c.35-.27.73-.49 1.15-.64z"
+          d="M6.24 3.43 L6.61 1.45 L9.39 1.45 L9.76 3.43 L11.08 4.19 L12.98 3.52 L14.37 5.93 L12.84 7.23 L12.84 8.77 L14.37 10.07 L12.98 12.48 L11.08 11.81 L9.76 12.57 L9.39 14.55 L6.61 14.55 L6.24 12.57 L4.92 11.81 L3.02 12.48 L1.63 10.07 L3.16 8.77 L3.16 7.23 L1.63 5.93 L3.02 3.52 L4.92 4.19Z"
           fill="none"
           stroke="currentColor"
           stroke-width="1.4"
           stroke-linejoin="round"
         />
-        <circle cx="8" cy="8" r="1.9" fill="none" stroke="currentColor" stroke-width="1.4" />
+        <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4" />
       </svg>
     </button>
     <ThemeButton mode={appearance} onclick={ontheme} />
