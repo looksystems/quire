@@ -143,6 +143,11 @@ kbd {
 .sidebar-status .icon-btn:hover {
   color: var(--fg);
 }
+/* Same size for the gear and the theme icon (the theme button draws at 15px elsewhere). */
+.sidebar-status .icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
 
 .resizer {
   width: 5px;

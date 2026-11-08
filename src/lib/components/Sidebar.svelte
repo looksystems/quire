@@ -203,10 +203,10 @@
           d="M6.9 1.75h2.2l.35 1.8c.42.15.8.37 1.15.64l1.73-.6 1.1 1.9-1.38 1.2a4.6 4.6 0 0 1 0 1.32l1.38 1.2-1.1 1.9-1.73-.6c-.35.27-.73.49-1.15.64l-.35 1.8H6.9l-.35-1.8a4.5 4.5 0 0 1-1.15-.64l-1.73.6-1.1-1.9 1.38-1.2a4.6 4.6 0 0 1 0-1.32l-1.38-1.2 1.1-1.9 1.73.6c.35-.27.73-.49 1.15-.64z"
           fill="none"
           stroke="currentColor"
-          stroke-width="1.2"
+          stroke-width="1.4"
           stroke-linejoin="round"
         />
-        <circle cx="8" cy="8" r="1.9" fill="none" stroke="currentColor" stroke-width="1.2" />
+        <circle cx="8" cy="8" r="1.9" fill="none" stroke="currentColor" stroke-width="1.4" />
       </svg>
     </button>
     <ThemeButton mode={appearance} onclick={ontheme} />
