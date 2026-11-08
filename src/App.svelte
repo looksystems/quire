@@ -9,7 +9,8 @@
   import { revealItemInDir } from '@tauri-apps/plugin-opener'
 
   import Sidebar, { type SidebarMode } from './lib/components/Sidebar.svelte'
-  import CommandPalette, { type PaletteCommand } from './lib/components/CommandPalette.svelte'
+  import CommandPalette from './lib/components/CommandPalette.svelte'
+  import { isCommand, isNative, paletteEntries, type Handlers, type PaletteEntry } from './lib/commands'
   import { SearchState } from './lib/search.svelte'
   import { NoteIndexState, linkLabel } from './lib/notes.svelte'
   import { titles } from './lib/titles.svelte'
@@ -1427,172 +1428,142 @@
 
   // ---------- menu commands ----------
 
-  async function command(id: string) {
-    switch (id) {
-      case 'new_tab':
-        return openWindow({ folder: opened, tab: true })
-      case 'open_file':
-        return chooseFile()
-      case 'open_folder':
-        return chooseFolder()
-      case 'quick_open':
-        // No folder to search: ⌘O opens a file, as in other apps.
-        if (root) quickOpen = true
-        else await chooseFile()
-        return
-      case 'reveal':
-        if (active.file || opened) await revealItemInDir((active.file ?? opened)!)
-        return
-      case 'open_external':
-        if (active.file) await openLocal(active.file)
-        return
-      case 'find':
-        return view().openFind()
-      case 'find_next':
-        return view().findNext(1)
-      case 'find_prev':
-        return view().findNext(-1)
-      case 'find_in_files': {
-        if (!root) return
-        const sel = window.getSelection()?.toString().trim()
-        if (sel && !sel.includes('\n') && sel.length < 200) {
-          search.query = sel
-          void search.run()
-        }
-        sidebarVisible = true
-        sidebarMode = 'search'
-        search.focusRequest++
-        return
-      }
-      case 'toggle_source':
-        return view()?.toggleSource()
-      case 'save':
-        return view()?.save()
-      case 'undo':
-      case 'redo':
-        return undoRedo(id)
-      case 'new_note':
-        return newNote()
-      case 'new_folder':
-        return newFolder()
-      case 'rename_note':
-        if (active.file) startRename(active.file)
-        return
-      case 'new_concept':
-        newConceptDir = newNoteDir()
-        if (!newConceptDir) notify('Open a folder first')
-        return
-      case 'okf_verify':
-        return markVerified()
-      case 'okf_stable':
-        return markStatus('stable')
-      case 'okf_draft':
-        return markStatus('draft')
-      case 'okf_deprecated':
-        return markStatus('deprecated')
-      case 'okf_log':
-        return logEntry()
-      case 'okf_index':
-        return updateIndexes()
-      case 'move_note':
-        if (active.file) await chooseMoveTarget({ name: basename(active.file), path: active.file, is_dir: false })
-        return
-      case 'trash_note':
-        if (active.file) await trashEntry({ name: basename(active.file), path: active.file, is_dir: false })
-        return
-      case 'toggle_graph':
-        if (root) view()?.toggleGraph()
-        return
-      case 'print':
-        return printNote()
-      case 'export_pdf':
-        return exportNotePdf().catch((e) => notify(`Export failed: ${e}`))
-      case 'export_html':
-        return exportNoteHtml().catch((e) => notify(`Export failed: ${e}`))
-      case 'copy_rich':
-        return copyRich().catch((e) => notify(`Copy failed: ${e}`))
-      case 'copy_markdown':
-        return copyMarkdown().catch((e) => notify(`Copy failed: ${e}`))
-      case 'copy_context_note':
-        if (!active.file) return notify('Open a note first')
-        return copyContext({ note: active.file }).catch((e) => notify(`Copy failed: ${e}`))
-      case 'copy_context_related':
-        if (!active.file) return notify('Open a note first')
-        return copyContext({ note: active.file, related: true }).catch((e) => notify(`Copy failed: ${e}`))
-      case 'copy_context_bundle':
-        return copyContext('bundle').catch((e) => notify(`Copy failed: ${e}`))
-      case 'command_palette':
-        paletteLinkPreviews = await getLinkPreviewsAuto()
-        quickOpen = false
-        palette = true
-        return
-      case 'split_right':
-        return split('right')
-      case 'split_down':
-        return split('down')
-      case 'focus_next_pane':
-        return focusPane(1)
-      case 'focus_prev_pane':
-        return focusPane(-1)
-      case 'close':
-        if (!(await closePane(activeId))) await win.close()
-        return
-      case 'toggle_sidebar':
-        sidebarVisible = !sidebarVisible
-        return
-      case 'show_files':
-        sidebarVisible = true
-        sidebarMode = 'files'
-        return
-      case 'show_outline':
-        sidebarVisible = true
-        sidebarMode = 'outline'
-        return
-      case 'show_problems':
-        sidebarVisible = true
-        sidebarMode = 'problems'
-        void checkProblems()
-        return
-      case 'zoom_in':
-        zoom = Math.min(2.4, +(zoom + 0.1).toFixed(2))
-        return
-      case 'zoom_out':
-        zoom = Math.max(0.6, +(zoom - 0.1).toFixed(2))
-        return
-      case 'zoom_reset':
-        zoom = 1
-        return
-      case 'toggle_width': {
-        // Full ⇄ the width you had (remembered per window).
-        const now = settings.current.pageWidth
-        if (now !== 'full') save('pageWidthBeforeFull', now)
-        return settings.set('pageWidth', now === 'full' ? (pref('pageWidthBeforeFull', 'medium') as PageWidth) : 'full')
-      }
-      case 'width_narrow':
-      case 'width_medium':
-      case 'width_wide':
-      case 'width_full':
-      case 'width_custom':
-        return settings.set('pageWidth', id.slice(6) as PageWidth)
-      case 'toggle_hidden':
-        tree.showHidden = !tree.showHidden
-        await tree.refresh()
-        if (root) await index.load(root, tree.showHidden)
-        return
-      case 'reload':
-        if (root) {
-          await tree.refresh()
-          await index.load(root, tree.showHidden)
-          notes.schedule(index, root, 0)
-        }
-        await Promise.all(order.map((id) => views[id]?.rerender(true)))
-        return
-      case 'back':
-        return view().go(-1)
-      case 'forward':
-        return view().go(1)
-    }
+  /** Run a command from the menu bar, the palette or a button (see src/lib/commands.ts). */
+  function command(id: string) {
+    if (isCommand(id) && !isNative(id)) return handlers[id]()
   }
+
+  const copyFailed = (e: unknown) => notify(`Copy failed: ${e}`)
+  const exportFailed = (e: unknown) => notify(`Export failed: ${e}`)
+  const showSidebar = (mode: SidebarMode) => {
+    sidebarVisible = true
+    sidebarMode = mode
+  }
+  const width = (w: PageWidth) => () => settings.set('pageWidth', w)
+  const status = (s: 'stable' | 'draft' | 'deprecated') => () => markStatus(s)
+  const activeEntry = (): Entry | null => (active.file ? { name: basename(active.file), path: active.file, is_dir: false } : null)
+
+  const handlers: Handlers = {
+    // File
+    new_tab: () => openWindow({ folder: opened, tab: true }),
+    open_file: () => chooseFile(),
+    open_folder: () => chooseFolder(),
+    // No folder to search: ⌘O opens a file, as in other apps.
+    quick_open: () => (root ? (quickOpen = true) : chooseFile()),
+    new_note: () => newNote(),
+    new_folder: () => newFolder(),
+    rename_note: () => active.file && startRename(active.file),
+    move_note: () => activeEntry() && chooseMoveTarget(activeEntry()!),
+    trash_note: () => activeEntry() && trashEntry(activeEntry()!),
+    save: () => view()?.save(),
+    print: () => printNote(),
+    export_pdf: () => exportNotePdf().catch(exportFailed),
+    export_html: () => exportNoteHtml().catch(exportFailed),
+    reveal: () => (active.file || opened) && revealItemInDir((active.file ?? opened)!),
+    open_external: () => active.file && openLocal(active.file),
+    close: async () => {
+      if (!(await closePane(activeId))) await win.close()
+    },
+
+    // Concept (OKF)
+    new_concept: () => {
+      newConceptDir = newNoteDir()
+      if (!newConceptDir) notify('Open a folder first')
+    },
+    okf_verify: () => markVerified(),
+    okf_stable: status('stable'),
+    okf_draft: status('draft'),
+    okf_deprecated: status('deprecated'),
+    okf_log: () => logEntry(),
+    okf_index: () => updateIndexes(),
+
+    // Edit
+    undo: () => undoRedo('undo'),
+    redo: () => undoRedo('redo'),
+    copy_rich: () => copyRich().catch(copyFailed),
+    copy_markdown: () => copyMarkdown().catch(copyFailed),
+    copy_context_note: () => (active.file ? copyContext({ note: active.file }).catch(copyFailed) : notify('Open a note first')),
+    copy_context_related: () => (active.file ? copyContext({ note: active.file, related: true }).catch(copyFailed) : notify('Open a note first')),
+    copy_context_bundle: () => copyContext('bundle').catch(copyFailed),
+    find: () => view().openFind(),
+    find_next: () => view().findNext(1),
+    find_prev: () => view().findNext(-1),
+    find_in_files: () => {
+      if (!root) return
+      const sel = window.getSelection()?.toString().trim()
+      if (sel && !sel.includes('\n') && sel.length < 200) {
+        search.query = sel
+        void search.run()
+      }
+      showSidebar('search')
+      search.focusRequest++
+    },
+
+    // View
+    command_palette: async () => {
+      paletteLinkPreviews = await getLinkPreviewsAuto()
+      quickOpen = false
+      palette = true
+    },
+    split_right: () => split('right'),
+    split_down: () => split('down'),
+    toggle_sidebar: () => (sidebarVisible = !sidebarVisible),
+    show_files: () => showSidebar('files'),
+    show_outline: () => showSidebar('outline'),
+    show_problems: () => {
+      showSidebar('problems')
+      void checkProblems()
+    },
+    zoom_in: () => (zoom = Math.min(2.4, +(zoom + 0.1).toFixed(2))),
+    zoom_out: () => (zoom = Math.max(0.6, +(zoom - 0.1).toFixed(2))),
+    zoom_reset: () => (zoom = 1),
+    toggle_source: () => view()?.toggleSource(),
+    toggle_graph: () => root && view()?.toggleGraph(),
+    toggle_width: () => {
+      // Full ⇄ the width you had (remembered per window).
+      const now = settings.current.pageWidth
+      if (now !== 'full') save('pageWidthBeforeFull', now)
+      return settings.set('pageWidth', now === 'full' ? (pref('pageWidthBeforeFull', 'medium') as PageWidth) : 'full')
+    },
+    width_narrow: width('narrow'),
+    width_medium: width('medium'),
+    width_wide: width('wide'),
+    width_full: width('full'),
+    toggle_hidden: async () => {
+      tree.showHidden = !tree.showHidden
+      await tree.refresh()
+      if (root) await index.load(root, tree.showHidden)
+    },
+    reload: async () => {
+      if (root) {
+        await tree.refresh()
+        await index.load(root, tree.showHidden)
+        notes.schedule(index, root, 0)
+      }
+      await Promise.all(order.map((id) => views[id]?.rerender(true)))
+    },
+
+    // Go, Window
+    back: () => view().go(-1),
+    forward: () => view().go(1),
+    focus_next_pane: () => focusPane(1),
+    focus_prev_pane: () => focusPane(-1),
+
+    // Settings (from the palette)
+    make_default: () => makeDefaultApp().then(() => notify('Quire now opens Markdown files'), (e) => notify(String(e))),
+    set_status: () => settings.set('statusBar', !settings.current.statusBar),
+    set_lp_hover: () => settings.set('linkPreview', 'hover'),
+    set_lp_ql: () => settings.set('linkPreview', 'quicklook'),
+    set_lp_off: () => settings.set('linkPreview', 'off'),
+    set_wrap: () => settings.set('codeWrap', !settings.current.codeWrap),
+    set_autosave: () => settings.set('autoSave', !settings.current.autoSave),
+    set_lines: () => settings.set('codeLineNumbers', !settings.current.codeLineNumbers),
+    set_previews: () => setLinkPreviewsAuto(!paletteLinkPreviews),
+    set_restore: () => settings.set('restoreSession', !settings.current.restoreSession),
+    set_close_blank: () => settings.set('closeLastPane', 'blank'),
+    set_close_welcome: () => settings.set('closeLastPane', 'welcome'),
+  }
+
 
   // ---------- find in files ----------
 
@@ -1627,110 +1598,36 @@
 
   // ---------- command palette ----------
 
-  /** Commands handled in this window; anything else goes to the native menu handler. */
-  const LOCAL = new Set([
-    'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
-    'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
-    'show_files', 'show_outline', 'show_problems', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'width_narrow', 'width_medium', 'width_wide', 'width_full', 'width_custom', 'toggle_hidden', 'reload',
-    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'new_concept', 'okf_verify', 'okf_stable', 'okf_draft', 'okf_deprecated', 'okf_log', 'okf_index', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown', 'copy_context_note', 'copy_context_related', 'copy_context_bundle',
-  ])
-
-  function paletteCommands(): PaletteCommand[] {
-    const c = (group: string, id: string, label: string, shortcut?: string, extra: Partial<PaletteCommand> = {}): PaletteCommand => ({
-      id,
-      group,
-      label,
-      shortcut,
-      run: () => (LOCAL.has(id) ? command(id) : menuAction(id)),
-      ...extra,
-    })
+  /** The palette's entries, with the toggles that are on checked. */
+  function paletteCommands(): PaletteEntry[] {
     const s = settings.current
-    const toggle = (id: string, label: string, on: boolean, flip: () => unknown): PaletteCommand => ({ id, group: 'Settings', label, checked: on, run: flip })
-    return [
-      c('File', 'quick_open', 'Quick Open…', '⌘O'),
-      c('File', 'open_file', 'Open File…', '⇧⌘O'),
-      c('File', 'open_folder', 'Open Folder…', '⌥⌘O'),
-      c('File', 'new_tab', 'New Tab', '⌘T'),
-      c('File', 'new_window', 'New Window', '⌘N'),
-      c('File', 'new_note', 'New Note', '⌥⌘N'),
-      c('File', 'new_folder', 'New Folder'),
-      c('File', 'rename_note', 'Rename Note…'),
-      c('File', 'move_note', 'Move Note To…'),
-      c('Concept', 'new_concept', 'New Concept…'),
-      c('Concept', 'okf_verify', 'Mark Verified'),
-      c('Concept', 'okf_stable', 'Mark Stable'),
-      c('Concept', 'okf_draft', 'Mark Draft'),
-      c('Concept', 'okf_deprecated', 'Mark Deprecated'),
-      c('Concept', 'okf_log', 'Add Log Entry'),
-      c('Concept', 'okf_index', 'Update index.md Files…'),
-      c('File', 'trash_note', 'Move Note to Trash'),
-      c('File', 'print', 'Print…', '⌘P'),
-      c('File', 'export_pdf', 'Export as PDF…'),
-      c('File', 'export_html', 'Export as HTML…'),
-      c('Edit', 'copy_rich', 'Copy Note as Rich Text', '⌥⇧⌘C'),
-      c('Edit', 'copy_markdown', 'Copy Note as Markdown'),
-      c('Edit', 'copy_context_note', 'Copy Note and Linked Notes as Context'),
-      c('Edit', 'copy_context_related', 'Copy Note and Related Notes as Context'),
-      c('Edit', 'copy_context_bundle', 'Copy Bundle as Context'),
-      c('File', 'reveal', 'Reveal in Finder', '⌥⌘R'),
-      c('File', 'open_external', 'Open in Default Editor', '⌘E'),
-      c('File', 'close', 'Close Pane or Tab', '⌘W'),
-      c('File', 'close_window', 'Close Window', '⇧⌘W'),
-      c('File', 'recent_clear', 'Clear Recent Files'),
-      c('Edit', 'find', 'Find in Note', '⌘F'),
-      c('Edit', 'find_in_files', 'Find in Files', '⇧⌘F'),
-      c('Edit', 'find_next', 'Find Next', '⌘G'),
-      c('Edit', 'find_prev', 'Find Previous', '⇧⌘G'),
-      c('View', 'toggle_sidebar', 'Toggle Sidebar', '⌘\\'),
-      c('View', 'show_files', 'Show Files', '⇧⌘E'),
-      c('View', 'show_problems', 'Show Problems', '⇧⌘M'),
-      c('View', 'show_outline', 'Show Outline', '⇧⌘L'),
-      c('View', 'split_right', 'Split Right', '⌘D'),
-      c('View', 'split_down', 'Split Down', '⌥⌘D'),
-      c('View', 'zoom_in', 'Zoom In', '⌘+'),
-      c('View', 'zoom_out', 'Zoom Out', '⌘−'),
-      c('View', 'zoom_reset', 'Actual Size', '⌘0'),
-      c('View', 'toggle_source', 'Edit Markdown', '⌥⌘U', { checked: active?.source }),
-      c('View', 'toggle_graph', 'Graph View', '⌥⌘G', { checked: active?.graph }),
-      c('View', 'toggle_width', 'Toggle Full Width', '⌥⌘W', { checked: !readable }),
-      c('View', 'width_narrow', 'Page Width: Narrow', undefined, { checked: settings.current.pageWidth === 'narrow' }),
-      c('View', 'width_medium', 'Page Width: Medium', undefined, { checked: settings.current.pageWidth === 'medium' }),
-      c('View', 'width_wide', 'Page Width: Wide', undefined, { checked: settings.current.pageWidth === 'wide' }),
-      c('View', 'width_full', 'Page Width: Full', undefined, { checked: settings.current.pageWidth === 'full' }),
-      c('View', 'toggle_hidden', 'Show Hidden Files', '⇧⌘.', { checked: tree.showHidden }),
-      c('View', 'reload', 'Reload', '⌘R'),
-      c('Appearance', 'appearance_system', 'Use System Setting', undefined, { checked: appearance === 'system' }),
-      c('Appearance', 'appearance_light', 'Light', undefined, { checked: appearance === 'light' }),
-      c('Appearance', 'appearance_dark', 'Dark', undefined, { checked: appearance === 'dark' }),
-      c('Appearance', 'appearance_toggle', 'Toggle Light/Dark', '⇧⌘D'),
-      c('Settings', 'settings', 'Open Settings…', '⌘,', { run: () => openSettings() }),
-      c('Settings', 'check_updates', 'Check for Updates…'),
-      c('Settings', 'make_default', 'Make Quire the Default Markdown App', undefined, {
-        run: () => makeDefaultApp().then(() => notify('Quire now opens Markdown files')).catch((e) => notify(String(e))),
-      }),
-      toggle('set_status', 'Status Bar', s.statusBar, () => settings.set('statusBar', !s.statusBar)),
-      toggle('set_lp_hover', 'Link Previews: On Hover', s.linkPreview === 'hover', () => settings.set('linkPreview', 'hover')),
-      toggle('set_lp_ql', 'Link Previews: Quick Look (Space)', s.linkPreview === 'quicklook', () => settings.set('linkPreview', 'quicklook')),
-      toggle('set_lp_off', 'Link Previews: Off', s.linkPreview === 'off', () => settings.set('linkPreview', 'off')),
-      toggle('set_wrap', 'Wrap Code', s.codeWrap, () => settings.set('codeWrap', !s.codeWrap)),
-      toggle('set_autosave', 'Auto-save Edits', s.autoSave, () => settings.set('autoSave', !s.autoSave)),
-      toggle('set_lines', 'Code Line Numbers', s.codeLineNumbers, () => settings.set('codeLineNumbers', !s.codeLineNumbers)),
-      toggle('set_previews', 'Load Website Previews Automatically', paletteLinkPreviews, () => setLinkPreviewsAuto(!paletteLinkPreviews)),
-      toggle('set_restore', 'Reopen Windows on Launch', s.restoreSession, () => settings.set('restoreSession', !s.restoreSession)),
-      toggle('set_close_blank', 'Closing Last Pane: Keep Folder Open', s.closeLastPane === 'blank', () => settings.set('closeLastPane', 'blank')),
-      toggle('set_close_welcome', 'Closing Last Pane: Show Start Screen', s.closeLastPane === 'welcome', () => settings.set('closeLastPane', 'welcome')),
-      c('Go', 'back', 'Back', '⌘['),
-      c('Go', 'forward', 'Forward', '⌘]'),
-      c('Window', 'focus_next_pane', 'Focus Next Pane', '⌥⌘]'),
-      c('Window', 'focus_prev_pane', 'Focus Previous Pane', '⌥⌘['),
-      c('Window', 'tab_next', 'Show Next Tab', '⇧⌘]'),
-      c('Window', 'tab_prev', 'Show Previous Tab', '⇧⌘['),
-      c('Window', 'tab_detach', 'Move Tab to New Window'),
-      c('Window', 'tab_merge', 'Merge All Windows'),
-      c('Window', 'tab_bar', 'Show Tab Bar', '⇧⌘T'),
-      c('Window', 'tab_overview', 'Show All Tabs', '⇧⌘\\'),
-    ]
+    const w = s.pageWidth
+    return paletteEntries(handlers, (id) => (id === 'settings' ? openSettings() : menuAction(id)), {
+      toggle_source: active?.source,
+      toggle_graph: active?.graph,
+      toggle_width: !readable,
+      width_narrow: w === 'narrow',
+      width_medium: w === 'medium',
+      width_wide: w === 'wide',
+      width_full: w === 'full',
+      toggle_hidden: tree.showHidden,
+      appearance_system: appearance === 'system',
+      appearance_light: appearance === 'light',
+      appearance_dark: appearance === 'dark',
+      set_status: s.statusBar,
+      set_lp_hover: s.linkPreview === 'hover',
+      set_lp_ql: s.linkPreview === 'quicklook',
+      set_lp_off: s.linkPreview === 'off',
+      set_wrap: s.codeWrap,
+      set_autosave: s.autoSave,
+      set_lines: s.codeLineNumbers,
+      set_previews: paletteLinkPreviews,
+      set_restore: s.restoreSession,
+      set_close_blank: s.closeLastPane === 'blank',
+      set_close_welcome: s.closeLastPane === 'welcome',
+    })
   }
+
 
   // ---------- drag a file from the sidebar onto a pane ----------
 
@@ -2147,7 +2044,7 @@
             onclose={() => void closePane(id)}
             oncopy={(what) => {
               activeId = id
-              void command({ markdown: 'copy_markdown', rich: 'copy_rich', context: 'copy_context_note', related: 'copy_context_related' }[what])
+              void { markdown: handlers.copy_markdown, rich: handlers.copy_rich, context: handlers.copy_context_note, related: handlers.copy_context_related }[what]()
             }}
           />
         </div>

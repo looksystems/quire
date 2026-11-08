@@ -22,8 +22,8 @@ browser stand-in for the Tauri backend (`src/dev/tauri-mock.ts`), which reads an
 those real files, so scenarios check the files on disk.
 
 Native dialogs are answered by the stand-in: `Given I will answer "Save"` queues answers,
-and `Then I was asked "…"` checks the last question. Menu items are sent the way the
-native menu sends them (see `MENU` in `e2e/steps/world.ts` for the names).
+and `Then I was asked "…"` checks the last question. `When I choose "…"` sends a command the way the menu bar does, by its label in
+`src/lib/commands.ts`.
 
 Not covered here, because they only exist in the native app: the menu bar itself, drags
 from Finder, the real Trash, and window close/quit prompts. Check those by hand in a build.

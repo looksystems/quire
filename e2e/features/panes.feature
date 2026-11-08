@@ -12,7 +12,7 @@ Feature: Panes, and getting back to them
     When I click "Other.md" in the sidebar
     Then pane 1 shows "Guide"
     And pane 2 shows "Other"
-    When I choose "Close"
+    When I choose "Close Pane or Tab"
     Then there is 1 pane
     And pane 1 shows "Guide"
 

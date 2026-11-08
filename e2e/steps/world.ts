@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { MockHooks } from '../../src/dev/tauri-mock'
+import { COMMANDS } from '../../src/lib/commands'
 import type { Settings } from '../../src/lib/settings.svelte'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -20,37 +21,6 @@ export const VAULTS: Record<string, string> = {
   problems: 'e2e/fixtures/problems',
 }
 
-/** Menu items by their label, as scenarios name them. */
-export const MENU: Record<string, string> = {
-  Save: 'save',
-  'Edit Markdown': 'toggle_source',
-  Undo: 'undo',
-  Redo: 'redo',
-  'New Note': 'new_note',
-  'Move to Trash': 'trash_note',
-  'Find in Files': 'find_in_files',
-  'Show Files': 'show_files',
-  'Show Problems': 'show_problems',
-  'Copy Note and Linked Notes as Context': 'copy_context_note',
-  'Copy Bundle as Context': 'copy_context_bundle',
-  'Copy Note and Related Notes as Context': 'copy_context_related',
-  'Graph View': 'toggle_graph',
-  'New Concept…': 'new_concept',
-  'Mark Verified': 'okf_verify',
-  'Mark Stable': 'okf_stable',
-  'Mark Draft': 'okf_draft',
-  'Mark Deprecated': 'okf_deprecated',
-  'Add Log Entry': 'okf_log',
-  'Update index.md Files…': 'okf_index',
-  'Toggle Full Width': 'toggle_width',
-  'Page Width: Narrow': 'width_narrow',
-  'Page Width: Medium': 'width_medium',
-  'Page Width: Wide': 'width_wide',
-  'Page Width: Full': 'width_full',
-  'Split Right': 'split_right',
-  'Split Down': 'split_down',
-  Close: 'close',
-}
 
 export class World {
   vault = ''
@@ -104,10 +74,10 @@ export class World {
     await this.page.waitForTimeout(ms)
   }
 
-  /** Choose a menu item (as the native menu would send it). */
+  /** Choose a command by its label in the command table (src/lib/commands.ts), as the menu bar would send it. */
   async menu(label: string) {
-    const id = MENU[label]
-    if (!id) throw new Error(`No menu item "${label}" in e2e/steps/world.ts`)
+    const id = Object.entries(COMMANDS).find(([, c]) => c.label === label)?.[0]
+    if (!id) throw new Error(`No command labelled "${label}" in src/lib/commands.ts`)
     await this.page.evaluate((id) => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id }), id)
     await this.settle()
   }
