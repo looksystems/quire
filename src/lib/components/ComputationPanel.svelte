@@ -19,14 +19,22 @@
   const code = $derived(spec.computationPath ? (fileCode ?? undefined) : spec.code)
 
   let values = $state<Record<string, string>>({})
-  const inputType = (type: string) => {
-    const t = type.toLowerCase()
-    if (/^(int|integer|int64|bigint|smallint|number|numeric|float|float64|double|decimal)$/.test(t)) return 'number'
-    if (t === 'date') return 'date'
-    if (t === 'timestamp' || t === 'datetime') return 'datetime-local'
-    return 'text'
+  // Dates and times as text: WebKit's date fields are awkward to type into, and SQL wants ISO 8601 anyway.
+  const NUMBER = /^(int|integer|int64|bigint|smallint|number|numeric|float|float64|double|decimal)$/
+  const FORMAT: Record<string, { hint: string; re: RegExp }> = {
+    date: { hint: 'YYYY-MM-DD', re: /^\d{4}-\d{2}-\d{2}$/ },
+    datetime: { hint: 'YYYY-MM-DD HH:MM:SS', re: /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/ },
+    timestamp: { hint: 'YYYY-MM-DDTHH:MM:SSZ', re: /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/ },
   }
-  const missing = $derived(spec.parameters.filter((p) => p.required && !values[p.name]?.trim()))
+  const inputType = (type: string) => (NUMBER.test(type.toLowerCase()) ? 'number' : 'text')
+  const hint = (p: { type: string; required: boolean }) => FORMAT[p.type.toLowerCase()]?.hint ?? (p.required ? 'required' : 'optional')
+  /** A value that isn't in its type's format (empty is fine here; required is checked separately). */
+  const malformed = (p: { name: string; type: string }) => {
+    const v = values[p.name]?.trim()
+    const f = FORMAT[p.type.toLowerCase()]
+    return !!v && !!f && !f.re.test(v)
+  }
+  const missing = $derived(spec.parameters.filter((p) => (p.required && !values[p.name]?.trim()) || malformed(p)))
   let copied = $state(false)
 
   async function copySql() {
@@ -58,7 +66,7 @@
         <label class="comp-param">
           <code>@{p.name}</code>
           <span class="comp-type">{p.type}{p.required ? '' : ', optional'}</span>
-          <input type={inputType(p.type)} bind:value={values[p.name]} placeholder={p.required ? 'required' : 'optional'} spellcheck="false" autocomplete="off" />
+          <input type={inputType(p.type)} bind:value={values[p.name]} placeholder={hint(p)} class:bad={malformed(p)} title={malformed(p) ? `Write it as ${FORMAT[p.type.toLowerCase()]?.hint}` : ''} spellcheck="false" autocomplete="off" />
         </label>
       {/each}
     </div>
@@ -66,7 +74,7 @@
   {#if undeclared.length}<p class="comp-warn">Uses {undeclared.map((u) => '@' + u).join(', ')}, not declared in parameters.</p>{/if}
 
   <div class="comp-actions">
-    <button class="btn" disabled={code === undefined || missing.length > 0} title={missing.length ? `Fill in ${missing.map((p) => p.name).join(', ')} first` : 'The computation with these values, to run yourself'} onclick={copySql}>
+    <button class="btn" disabled={code === undefined || missing.length > 0} title={missing.length ? `Fill in ${missing.map((p) => p.name).join(', ')} first (as ${missing.map((p) => hint(p)).join(', ')})` : 'The computation with these values, to run yourself'} onclick={copySql}>
       {copied ? 'Copied' : spec.parameters.length ? 'Copy with Values' : 'Copy Computation'}
     </button>
     {#if spec.computationPath}
@@ -165,6 +173,9 @@
     font-family: var(--font-mono);
     font-size: 12px;
     resize: vertical;
+  }
+  input.bad {
+    border-color: #cf222e;
   }
   input:focus,
   textarea:focus {

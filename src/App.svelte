@@ -584,7 +584,9 @@
     rootOffer = null
     widened(base, path)
     await setRoot(path)
-    for (const p of panes.values()) void views[p.id]?.rerender()
+    // Links resolve against the new folder: render again even though the text hasn't changed.
+    await tick()
+    for (const p of panes.values()) void views[p.id]?.rerender(true)
     if (active.file) void tree.reveal(active.file)
   }
 

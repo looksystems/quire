@@ -17,6 +17,8 @@ Feature: Attested Computations
 
   Scenario: Copying the computation with its parameters filled in
     Then I can't copy the computation yet
+    When I set the parameter "month" to "01/03/2026"
+    Then I can't copy the computation yet
     When I set the parameter "month" to "2026-03-01"
     And I copy the computation
     Then the clipboard contains "WHERE DATE_TRUNC(o.placed_at, MONTH) = DATE '2026-03-01'"

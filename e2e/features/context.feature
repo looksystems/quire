@@ -30,3 +30,9 @@ Feature: Copying notes as context for an AI chat
     And the clipboard contains "everything in “metrics”"
     And the first document is "metrics/index.md"
     And the clipboard doesn't contain "<source>tables/"
+
+  Scenario: A note with no links
+    Given I open "references/minimal.md"
+    When I choose "Copy Note and Linked Notes as Context"
+    Then the clipboard holds 1 document
+    And the clipboard contains "Here is 1 note from the OKF bundle “okf”"

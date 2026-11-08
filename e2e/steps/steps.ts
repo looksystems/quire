@@ -1,4 +1,5 @@
 /** Step definitions: the sentences the .feature files are written in. */
+import fs from 'node:fs'
 import { Given, When, Then, expect } from './world'
 
 /** A search-panel chip by its label ("Metric", "#finance"); its count follows the label. */
@@ -488,4 +489,21 @@ Then('the properties don\'t show {string}', async ({ world }, text: string) => {
   await expect(world.page.locator('.doc-area:not(.hidden) .markdown-body')).not.toContainText(new RegExp(`^${text}$`, 'm'))
   const props = world.page.locator('.doc-area:not(.hidden) .properties')
   if (await props.count()) await expect(props).not.toContainText(text)
+})
+
+// ---------- links in the page ----------
+
+Then('the link {string} works', async ({ world }, text: string) => {
+  const link = world.page.locator('.doc-area:not(.hidden) .markdown-body a', { hasText: text }).first()
+  await expect(link).toBeVisible()
+  await expect(link).not.toHaveClass(/unresolved/)
+})
+
+Then('the link {string} leads nowhere', async ({ world }, text: string) => {
+  await expect(world.page.locator('.doc-area:not(.hidden) .markdown-body a.unresolved', { hasText: text }).first()).toBeVisible()
+})
+
+Given('the vault has {string} with:', async ({ world }, rel: string, text: string) => {
+  world.mkdir(rel.split('/').slice(0, -1).join('/') || '.')
+  fs.writeFileSync(world.abs(rel), text + '\n')
 })

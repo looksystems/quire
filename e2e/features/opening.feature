@@ -94,13 +94,21 @@ Feature: Opening a note or folder inside a bundle or repository
     When I click "Open “basic”" in the offer
     Then the open folder is "."
 
-  Scenario: A note from Finder offers its Obsidian vault
+  Scenario: A note from Finder offers its Obsidian vault, and its links work once it's open
     Given the "basic" vault
     And the vault is an Obsidian vault
-    When I open "sub/Deep.md" from Finder
+    And the vault has "sub/Today.md" with:
+      """
+      # Today
+
+      See [[Other]].
+      """
+    When I open "sub/Today.md" from Finder
     Then Quire offers "sub is inside the Obsidian vault basic"
+    And the link "Other" leads nowhere
     When I click "Open “basic”" in the offer
     Then the open folder is "."
+    And the link "Other" works
 
   Scenario: A bundle inside a repository offers both
     Given the "okf" vault

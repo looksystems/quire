@@ -720,6 +720,12 @@ kbd {
   font-size: 13px;
   cursor: default;
 }
+.btn:disabled {
+  opacity: 0.45;
+}
+.btn:disabled:hover {
+  background: var(--bg-elev);
+}
 .btn:hover {
   background: var(--hover);
 }
