@@ -14,6 +14,7 @@ import { linkEmbeds } from './embeds'
 import { highlight, prepareLanguages } from './highlight'
 import { dirname, join, safeDecode } from '../paths'
 import { slugify } from './slug'
+import { actorName, isStale, lastVerified, noteInfo, relativeDate, shortDate, trustTier, type NoteInfo, type Source } from '../okf'
 
 export interface RenderEnv {
   /** Absolute path of the document being rendered. */
@@ -72,6 +73,27 @@ function createMarkdown(): MarkdownIt {
     .use(headingIds)
     // A repeated custom id gets a -1 suffix like a repeated heading (instead of failing the render).
     .use(anchor, { slugify, tabIndex: false, failOnNonUnique: false })
+
+  // OKF citations: a footnote whose label is a `sources[].id` (spec §5.1) names its source.
+  const citedSource = (env: Record<string, unknown> | undefined, meta: { id?: number; label?: string } | null): Source | undefined => {
+    const list = (env?.footnotes as { list?: { label?: string }[] } | undefined)?.list
+    const label = meta?.label ?? (meta?.id !== undefined ? list?.[meta.id]?.label : undefined)
+    return label ? (env?.okfSources as Map<string, Source> | undefined)?.get(label) : undefined
+  }
+  const footnoteRef = md.renderer.rules.footnote_ref!
+  md.renderer.rules.footnote_ref = (tokens, idx, opts, env, self) => {
+    const html = footnoteRef(tokens, idx, opts, env, self)
+    const src = citedSource(env, tokens[idx].meta)
+    if (!src) return html
+    return html.replace('<sup class="footnote-ref">', `<sup class="footnote-ref okf-cite" title="${md.utils.escapeHtml(sourceLine(src))}">`)
+  }
+  const footnoteAnchor = md.renderer.rules.footnote_anchor!
+  md.renderer.rules.footnote_anchor = (tokens, idx, opts, env, self) => {
+    const html = footnoteAnchor(tokens, idx, opts, env, self)
+    const src = citedSource(env, tokens[idx].meta)
+    if (!src || Number(tokens[idx].meta?.subId ?? 0) > 0) return html
+    return renderSource(src) + html
+  }
 
   return md
 }
@@ -210,11 +232,11 @@ function renderValue(key: string, value: unknown, env: RenderEnv, depth = 0): st
   return md.renderInline(s, fresh)
 }
 
-function renderProperties(data: Record<string, unknown>, env: RenderEnv): string {
+function renderProperties(data: Record<string, unknown>, env: RenderEnv, open = true): string {
   const rows = Object.entries(data)
     .map(([k, v]) => `<tr><th>${md.utils.escapeHtml(k)}</th><td>${renderValue(k, v, env)}</td></tr>`)
     .join('')
-  return `<details class="properties" open><summary>Properties</summary><table>${rows}</table></details>`
+  return `<details class="properties"${open ? ' open' : ''}><summary>Properties</summary><table>${rows}</table></details>`
 }
 
 // ---------- sanitising + local asset rewriting ----------
@@ -278,7 +300,91 @@ function sanitize(html: string, env: RenderEnv): string {
 export async function renderMarkdown(src: string, env: RenderEnv): Promise<string> {
   const { data, body } = splitFrontmatter(src)
   await prepareLanguages(body)
-  let html = md.render(body, env as unknown as Record<string, unknown>)
-  if (data && Object.keys(data).length) html = renderProperties(data, env) + html
+  const info = data ? noteInfo(data) : null
+  // An OKF concept (it has a `type`): a summary card, and citations keyed to its sources.
+  const okf = !!info?.type
+  const renderEnv: Record<string, unknown> = { ...env, okfSources: new Map(info?.sources.filter((s) => s.id).map((s) => [s.id!, s])) }
+  let html = md.render(body, renderEnv)
+  if (data && Object.keys(data).length) html = renderProperties(data, env, !okf) + html
+  if (okf) html = renderCard(info!) + html
+  const name = env.docPath.slice(env.docPath.lastIndexOf('/') + 1).toLowerCase()
+  if (name === 'log.md') html = logTimeline(html)
+  else if (name === 'index.md') html = indexEntries(html)
   return sanitize(html, env)
+}
+
+/** log.md (OKF §9): date headings get "3 days ago", and the page a timeline look. */
+function logTimeline(html: string): string {
+  const now = Date.now()
+  const out = html.replace(/<h2([^>]*)>(\d{4}-\d{2}-\d{2})<\/h2>/g, (_, attrs: string, date: string) => {
+    const ago = relativeDate(date + 'T12:00:00Z', now)
+    return `<h2${attrs} class="okf-log-date">${date} <span class="okf-ago">${esc(ago)}</span></h2>`
+  })
+  return out === html ? html : `<div class="okf-log">${out}</div>`
+}
+
+/** index.md (OKF §8): `* [Title](x.md) - description` entries as a title and a description. */
+function indexEntries(html: string): string {
+  return html.replace(/<li>(<a [^>]*>[^<]*<\/a>)\s*(?:-|–|—)\s*([^<]*(?:<(?!\/li>|li[ >])[^<]*)*)<\/li>/g, (_, link: string, desc: string) =>
+    `<li class="okf-entry">${link}<span class="okf-entry-desc">${desc.trim()}</span></li>`,
+  )
+}
+
+// ---------- OKF concept card ----------
+
+const esc = (s: string) => md.utils.escapeHtml(s)
+
+/** "Title · by jonas · 15 Aug 2026", for a source. */
+function sourceLine(s: Source): string {
+  return [s.title ?? s.resource ?? s.id, s.author && `by ${actorName(s.author)}`, s.last_modified && shortDate(s.last_modified)].filter(Boolean).join(' · ')
+}
+
+/** A cited source under its footnote: a link to it when it can be opened. */
+function renderSource(s: Source): string {
+  const label = esc(s.title ?? s.resource ?? s.id ?? '')
+  const r = s.resource
+  const linkable = r && (/^https?:\/\//i.test(r) || (!/^[a-z][a-z0-9+.-]*:/i.test(r) && !/\s/.test(r)))
+  const name = linkable ? `<a href="${esc(r!)}">${label}</a>` : label
+  const meta = [s.author && esc(actorName(s.author)), s.last_modified && esc(shortDate(s.last_modified))].filter(Boolean).join(', ')
+  return ` <span class="okf-source">Source: ${name}${meta ? ` <span class="okf-source-meta">(${meta})</span>` : ''}</span> `
+}
+
+const TRUST_LABEL = { unverified: 'Unverified', 'machine-confirmed': 'Machine-confirmed', 'human-reviewed': 'Human-reviewed' } as const
+
+/** The summary at the top of an OKF concept: type, status, trust, freshness, what it describes. */
+function renderCard(i: NoteInfo): string {
+  const now = Date.now()
+  const tier = trustTier(i)
+  const stale = isStale(i, now)
+  const status = i.status ?? 'stable'
+  const badges = [
+    `<span class="okf-badge okf-type">${esc(i.type!)}</span>`,
+    status !== 'stable' ? `<span class="okf-badge okf-status" data-status="${esc(status)}">${esc(status[0].toUpperCase() + status.slice(1))}</span>` : '',
+    `<span class="okf-badge okf-trust" data-trust="${tier}">${TRUST_LABEL[tier]}</span>`,
+    stale ? `<span class="okf-badge okf-stale">Stale</span>` : '',
+  ].join('')
+  const last = lastVerified(i)
+  const facts: string[] = []
+  if (last) facts.push(`Verified by ${esc(actorName(last.by))}${last.at ? ` <time datetime="${esc(last.at)}" title="${esc(last.at)}">${esc(relativeDate(last.at, now))}</time>` : ''}`)
+  if (i.generated) facts.push(`Written by ${esc(actorName(i.generated.by))}${i.generated.at ? ` <time datetime="${esc(i.generated.at)}" title="${esc(i.generated.at)}">${esc(shortDate(i.generated.at))}</time>` : ''}`)
+  if (i.staleAfter) facts.push(stale ? `<span class="okf-stale-text">Stale since ${esc(shortDate(i.staleAfter))}</span>` : `Fresh until ${esc(shortDate(i.staleAfter))}`)
+  if (i.sources.length) facts.push(`${i.sources.length} ${i.sources.length === 1 ? 'source' : 'sources'}`)
+  let resource = ''
+  if (i.resource) {
+    const r = i.resource
+    resource = /^https?:\/\//i.test(r) || !/^[a-z][a-z0-9+.-]*:/i.test(r)
+      ? `<a class="okf-resource" href="${esc(r)}">${esc(r)}</a>`
+      : `<code class="okf-resource" title="The asset this concept describes">${esc(r)}</code>`
+  }
+  const banner =
+    status === 'deprecated'
+      ? `<div class="okf-banner" data-status="deprecated"><strong>Deprecated.</strong> Kept for links and history; no longer current.</div>`
+      : status === 'draft'
+        ? `<div class="okf-banner" data-status="draft"><strong>Draft.</strong> Not yet reviewed; possibly incomplete.</div>`
+        : stale
+          ? `<div class="okf-banner" data-status="stale"><strong>Stale.</strong> Past its <code>stale_after</code> date (${esc(shortDate(i.staleAfter!))}); check it before relying on it.</div>`
+          : ''
+  return `<section class="okf-card">${banner}<div class="okf-badges">${badges}</div>${i.title ? `<div class="okf-title">${esc(i.title)}</div>` : ''}${
+    i.description ? `<p class="okf-description">${esc(i.description)}</p>` : ''
+  }${resource ? `<div class="okf-resource-row">${resource}</div>` : ''}${facts.length ? `<div class="okf-facts">${facts.join('<span class="okf-sep">·</span>')}</div>` : ''}</section>`
 }

@@ -1176,3 +1176,146 @@
     overflow: visible;
   }
 }
+
+/* ============ Open Knowledge Format ============ */
+
+.markdown-body .okf-card {
+  margin: 0 0 1.2em;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 3%, transparent);
+  font-family: var(--font-ui);
+}
+.markdown-body .okf-banner {
+  margin: -14px -16px 12px;
+  padding: 8px 16px;
+  border-radius: 10px 10px 0 0;
+  font-size: 0.86em;
+}
+.markdown-body .okf-banner[data-status='deprecated'] {
+  background: color-mix(in srgb, #cf222e 12%, transparent);
+  color: color-mix(in srgb, #cf222e 80%, var(--fg));
+}
+.markdown-body .okf-banner[data-status='draft'] {
+  background: color-mix(in srgb, #9a6700 12%, transparent);
+  color: color-mix(in srgb, #9a6700 85%, var(--fg));
+}
+.markdown-body .okf-banner[data-status='stale'] {
+  background: color-mix(in srgb, #bc4c00 11%, transparent);
+  color: color-mix(in srgb, #bc4c00 85%, var(--fg));
+}
+.markdown-body .okf-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.markdown-body .okf-badge {
+  font-size: 0.74em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--inline-code-bg);
+  color: var(--fg-muted);
+}
+.markdown-body .okf-type {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.markdown-body .okf-status[data-status='deprecated'] {
+  background: color-mix(in srgb, #cf222e 14%, transparent);
+  color: #cf222e;
+}
+.markdown-body .okf-status[data-status='draft'] {
+  background: color-mix(in srgb, #9a6700 16%, transparent);
+  color: #9a6700;
+}
+.markdown-body .okf-trust[data-trust='human-reviewed'] {
+  background: color-mix(in srgb, #1a7f37 14%, transparent);
+  color: #1a7f37;
+}
+.markdown-body .okf-trust[data-trust='machine-confirmed'] {
+  background: color-mix(in srgb, #0969da 12%, transparent);
+  color: #0969da;
+}
+.markdown-body .okf-stale {
+  background: color-mix(in srgb, #bc4c00 14%, transparent);
+  color: #bc4c00;
+}
+.markdown-body .okf-title {
+  margin: 8px 0 2px;
+  font-size: 1.45em;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--fg);
+}
+.markdown-body .okf-description {
+  margin: 2px 0 6px;
+  color: var(--fg-muted);
+}
+.markdown-body .okf-resource-row {
+  margin: 4px 0;
+  font-size: 0.86em;
+}
+.markdown-body .okf-facts {
+  margin-top: 6px;
+  font-size: 0.82em;
+  color: var(--fg-faint);
+}
+.markdown-body .okf-sep {
+  margin: 0 7px;
+}
+.markdown-body .okf-stale-text {
+  color: #bc4c00;
+}
+.markdown-body .okf-cite a {
+  font-weight: 600;
+}
+.markdown-body .okf-source {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.92em;
+  color: var(--fg-muted);
+}
+.markdown-body .okf-source-meta {
+  color: var(--fg-faint);
+}
+/* log.md */
+.markdown-body .okf-log h2.okf-log-date {
+  position: relative;
+  padding-left: 18px;
+  border-bottom: 0;
+  font-size: 1.05em;
+  font-variant-numeric: tabular-nums;
+}
+.markdown-body .okf-log h2.okf-log-date::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.markdown-body .okf-log h2.okf-log-date + ul {
+  margin-left: 4px;
+  padding-left: 22px;
+  border-left: 2px solid var(--border);
+}
+.markdown-body .okf-ago {
+  margin-left: 6px;
+  font-size: 0.8em;
+  font-weight: 400;
+  color: var(--fg-faint);
+}
+/* index.md entries */
+.markdown-body li.okf-entry > a {
+  font-weight: 600;
+}
+.markdown-body .okf-entry-desc {
+  display: block;
+  color: var(--fg-muted);
+  font-size: 0.94em;
+}
