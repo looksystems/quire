@@ -23,8 +23,8 @@
   import { titles } from './lib/titles.svelte'
 
   const w = createWindow()
-  const { ui, panes, workspace, opener, roots, files, tags, okf, problems, toasts } = w
-  const { tree, index, notes, search } = workspace
+  const { ui, panes, workspace, opener, roots, files, tags, okf, toasts } = w
+  const { tree, index, notes } = workspace
 
   // Development builds: tests drive the window directly (its right-click menus are native).
   if (import.meta.env.DEV) window.__quire = w
@@ -197,40 +197,7 @@
 
 <div class="app" class:dragging={ui.dragging} style:--sidebar-width="{ui.sidebarWidth}px">
   {#if ui.sidebarVisible && !w.isEmpty}
-    <Sidebar
-      {tree}
-      {index}
-      mode={ui.sidebarMode}
-      outline={panes.active.outline}
-      activeHeading={panes.active.activeHeading}
-      activeFile={panes.active.file}
-      onmode={(m) => (ui.sidebarMode = m)}
-      onopen={opener.fromSidebar}
-      oncontext={files.entryMenu}
-      onrename={files.rename}
-      onnewnote={() => files.newNote(workspace.opened)}
-      onrootcontext={files.rootMenu}
-      onheading={(id) => panes.view().scrollToAnchor(id)}
-      onopenfolder={() => opener.chooseFolder()}
-      {search}
-      tags={notes.tagCounts()}
-      types={notes.typeCounts()}
-      lifecycle={notes.lifecycle()}
-      onsearchopen={w.openSearchMatch}
-      ontagmenu={(tag) => void tags.menu(tag)}
-      onrenametag={(from, to) => void tags.rename(from, to)}
-      ondragfile={startFileDrag}
-      appearance={ui.appearance}
-      ontheme={ui.cycleAppearance}
-      onsettings={() => void openSettings()}
-      problems={problems.list}
-      checkingProblems={problems.checking}
-      onproblem={(p, e) => void problems.open(p, e)}
-      onfixproblem={(p) => void problems.fix(p)}
-      onfixindexes={() => void okf.updateIndexes()}
-      renderPreview={(path) => panes.view()?.previewHtml(path) ?? Promise.resolve(null)}
-      onquicklook={(path) => panes.view()?.quickLookNote(path)}
-    />
+    <Sidebar ondragfile={startFileDrag} />
     <div class="resizer" role="separator" aria-orientation="vertical" onpointerdown={startResize}></div>
   {/if}
 

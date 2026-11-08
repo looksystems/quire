@@ -1,96 +1,56 @@
 <script lang="ts">
   import { titles } from '../titles.svelte'
-  import type { Entry, LineMatch } from '../api'
-  import type { SearchState } from '../search.svelte'
-  import type { Lifecycle, TagCount } from '../notes.svelte'
+  import type { Entry } from '../api'
   import SearchPanel from './SearchPanel.svelte'
   import ProblemsPanel from './ProblemsPanel.svelte'
   import type { Problem } from '../problems'
-  import type { FileIndexState, TreeState } from '../workspace.svelte'
-  import { basename, displayName, isUnder, relative } from '../paths'
+  import { basename, isUnder, relative } from '../paths'
   import TreeNode from './TreeNode.svelte'
   import ThemeButton from './ThemeButton.svelte'
-  import type { Appearance } from '../api'
   import { settings } from '../settings.svelte'
   import type { SidebarMode } from '../app/ui.svelte'
-  import type { OutlineItem } from '../pane.svelte'
+  import { useWindow } from '../app/window.svelte'
+  import { openSettings } from '../api'
 
   interface Props {
-    tree: TreeState
-    index: FileIndexState
-    mode: SidebarMode
-    outline: OutlineItem[]
-    activeHeading: string | null
-    activeFile: string | null
-    onmode: (m: SidebarMode) => void
-    onopen: (path: string, e: MouseEvent) => void
-    oncontext: (entry: Entry, e: MouseEvent) => void
-    onheading: (id: string) => void
-    onopenfolder: () => void
-    search: SearchState
-    tags: TagCount[]
-    types?: { type: string; count: number }[]
-    lifecycle?: Lifecycle
-    onsearchopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
-    ontagmenu?: (tag: string, e: MouseEvent) => void
-    onrenametag?: (from: string, to: string) => void
-    /** Pointer down on a file row: may become a drag onto a pane. */
+    /** Pointer down on a row: may become a drag onto a pane or a folder (App does the dragging). */
     ondragfile: (path: string, e: PointerEvent, isDir: boolean) => void
-    onrename: (entry: Entry, name: string | null) => void
-    /** New note in the folder's top level. */
-    onnewnote: () => void
-    /** Right-click on empty space in the tree. */
-    onrootcontext: (e: MouseEvent) => void
-    /** Status bar: the theme (cycled by its button) and Settings. */
-    appearance: Appearance
-    ontheme: () => void
-    onsettings: () => void
-    /** View › Problems. */
-    problems: Problem[]
-    checkingProblems: boolean
-    onproblem: (p: Problem, e: MouseEvent) => void
-    onfixproblem: (p: Problem) => void
-    onfixindexes: () => void
-    /** A note rendered for a hover preview (Settings › Links › Link previews: On hover). */
-    renderPreview?: (path: string) => Promise<string | null>
-    /** Space over a note's row: Quick Look it. */
-    onquicklook?: (path: string) => void
   }
+  let { ondragfile }: Props = $props()
 
-  let {
-    tree,
-    index,
-    mode,
-    outline,
-    activeHeading,
-    activeFile,
-    onmode,
-    onopen,
-    oncontext,
-    onheading,
-    onopenfolder,
-    search,
-    tags,
-    types,
-    lifecycle,
-    onsearchopen,
-    ontagmenu,
-    onrenametag,
-    ondragfile,
-    onrename,
-    onnewnote,
-    onrootcontext,
-    appearance,
-    ontheme,
-    onsettings,
-    problems,
-    checkingProblems,
-    onproblem,
-    onfixproblem,
-    onfixindexes,
-    renderPreview,
-    onquicklook,
-  }: Props = $props()
+  // Everything else is the window's (src/lib/app).
+  const w = useWindow()
+  const { ui, panes, workspace, opener, files, okf } = w
+  const { tree, index, search, notes } = workspace
+  const mode = $derived(ui.sidebarMode)
+  const outline = $derived(panes.active.outline)
+  const activeHeading = $derived(panes.active.activeHeading)
+  const activeFile = $derived(panes.active.file)
+  const tags = $derived(notes.tagCounts())
+  const types = $derived(notes.typeCounts())
+  const lifecycle = $derived(notes.lifecycle())
+  const problems = $derived(w.problems.list)
+  const checkingProblems = $derived(w.problems.checking)
+  const appearance = $derived(ui.appearance)
+
+  const onmode = (m: SidebarMode) => (ui.sidebarMode = m)
+  const onopen = opener.fromSidebar
+  const oncontext = (entry: Entry) => void files.entryMenu(entry)
+  const onheading = (id: string) => panes.view().scrollToAnchor(id)
+  const onopenfolder = () => void opener.chooseFolder()
+  const onsearchopen = w.openSearchMatch
+  const ontagmenu = (tag: string) => void w.tags.menu(tag)
+  const onrenametag = (from: string, to: string) => void w.tags.rename(from, to)
+  const onrename = files.rename
+  const onnewnote = () => void files.newNote(workspace.opened)
+  const onrootcontext = () => void files.rootMenu()
+  const ontheme = ui.cycleAppearance
+  const onsettings = () => void openSettings()
+  const onproblem = (p: Problem, e: MouseEvent) => void w.problems.open(p, e)
+  const onfixproblem = (p: Problem) => void w.problems.fix(p)
+  const onfixindexes = () => void okf.updateIndexes()
+  const renderPreview = (path: string) => panes.view()?.previewHtml(path) ?? Promise.resolve(null)
+  const onquicklook = (path: string) => panes.view()?.quickLookNote(path)
 
   // ---------- previews: rows naming a note (data-preview) behave like links in a note ----------
 
@@ -253,14 +213,14 @@
         oncontextmenu={(e) => {
           if ((e.target as Element).closest('.tree-row')) return
           e.preventDefault()
-          onrootcontext(e)
+          onrootcontext()
         }}
       >
         {#if filter.trim()}
           {#each filtered as f (f)}
             <button class="tree-row flat" class:active={activeFile === f} onclick={(e) => onopen(f, e)} title={f} data-preview={f}
               onpointerdown={(e) => ondragfile(f, e, false)}
-              oncontextmenu={(e) => { e.preventDefault(); oncontext({ name: basename(f), path: f, is_dir: false }, e) }}>
+              oncontextmenu={(e) => { e.preventDefault(); oncontext({ name: basename(f), path: f, is_dir: false }) }}>
               <span class="name">{titles.own(f)}</span>
               <span class="hint">{relative(tree.root, f).split('/').slice(0, -1).join('/')}</span>
             </button>
