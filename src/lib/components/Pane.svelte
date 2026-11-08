@@ -749,6 +749,20 @@
     return renderMarkdown(await readText(path), env(path))
   }
 
+  /** A note rendered for a hover preview elsewhere (the sidebar), or null if it can't be read. */
+  export async function previewHtml(path: string): Promise<string | null> {
+    try {
+      return await renderEmbed(path)
+    } catch {
+      return null
+    }
+  }
+
+  /** Show a note in this pane's Quick Look panel (Space over a sidebar row). */
+  export function quickLookNote(path: string) {
+    ql = { kind: 'doc', path }
+  }
+
   /** Hover preview for a note link: the note (or its section), rendered. */
   async function previewFor(a: LinkAction): Promise<{ html: string; anchor?: string } | null> {
     const t = resolveLink(a)

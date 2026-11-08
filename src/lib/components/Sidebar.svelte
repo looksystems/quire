@@ -11,6 +11,7 @@
   import TreeNode from './TreeNode.svelte'
   import ThemeButton from './ThemeButton.svelte'
   import type { Appearance } from '../api'
+  import { settings } from '../settings.svelte'
 
   export type SidebarMode = 'files' | 'outline' | 'search' | 'problems'
 
@@ -56,6 +57,10 @@
     onproblem: (p: Problem, e: MouseEvent) => void
     onfixproblem: (p: Problem) => void
     onfixindexes: () => void
+    /** A note rendered for a hover preview (Settings › Links › Link previews: On hover). */
+    renderPreview?: (path: string) => Promise<string | null>
+    /** Space over a note's row: Quick Look it. */
+    onquicklook?: (path: string) => void
   }
 
   let {
@@ -89,7 +94,99 @@
     onproblem,
     onfixproblem,
     onfixindexes,
+    renderPreview,
+    onquicklook,
   }: Props = $props()
+
+  // ---------- previews: rows naming a note (data-preview) behave like links in a note ----------
+
+  let hoverRow: HTMLElement | null = null
+  let pointerRow: HTMLElement | null = null
+  let hoverTimer = 0
+  let hideTimer = 0
+  let preview = $state<{ html: string; path: string; x: number; y: number; above: boolean; width: number } | null>(null)
+
+  const rowOf = (t: EventTarget | null) => ((t as Element | null)?.closest?.('[data-preview]') as HTMLElement | null) ?? null
+
+  function hidePreview(now = false) {
+    clearTimeout(hoverTimer)
+    clearTimeout(hideTimer)
+    if (now) {
+      preview = null
+      hoverRow = null
+    } else hideTimer = window.setTimeout(() => ((preview = null), (hoverRow = null)), 220)
+  }
+
+  function schedulePreview(row: HTMLElement, delay: number) {
+    if (settings.current.linkPreview !== 'hover' || !renderPreview || row === hoverRow) return
+    clearTimeout(hideTimer)
+    clearTimeout(hoverTimer)
+    hoverRow = row
+    hoverTimer = window.setTimeout(() => void showPreview(row), delay)
+  }
+
+  async function showPreview(row: HTMLElement) {
+    const path = row.dataset.preview!
+    const html = await renderPreview?.(path)
+    if (!html || hoverRow !== row || !row.isConnected) return
+    const tmp = document.createElement('div')
+    tmp.innerHTML = html
+    tmp.querySelectorAll('.diagram').forEach((d) => d.replaceWith(Object.assign(document.createElement('p'), { className: 'preview-note', textContent: 'Diagram — open the note to view' })))
+    const rect = row.getBoundingClientRect()
+    const width = Math.min(460, window.innerWidth - rect.right - 20)
+    if (width < 240) return
+    const above = rect.top + 320 > window.innerHeight && rect.top > window.innerHeight / 2
+    preview = {
+      html: tmp.innerHTML,
+      path,
+      width,
+      x: rect.right + 8,
+      y: above ? window.innerHeight - rect.bottom : rect.top,
+      above,
+    }
+  }
+
+  function onmouseover(e: MouseEvent) {
+    const row = rowOf(e.target)
+    if (row) pointerRow = row
+    if (row) schedulePreview(row, 420)
+  }
+
+  function onmouseout(e: MouseEvent) {
+    const row = rowOf(e.target)
+    if (row && row === pointerRow && !row.contains(e.relatedTarget as Node)) pointerRow = null
+    if (row && row === hoverRow && !row.contains(e.relatedTarget as Node)) {
+      clearTimeout(hoverTimer)
+      if (preview) hidePreview()
+      else hoverRow = null
+    }
+  }
+
+  // Keyboard: focusing a row previews it too.
+  function onfocusin(e: FocusEvent) {
+    const row = rowOf(e.target)
+    if (row) schedulePreview(row, 300)
+  }
+
+  function onfocusout() {
+    if (hoverRow) hidePreview()
+  }
+
+  // Space over a row (or on a focused one) opens it in Quick Look, as over a link in a note.
+  function onwindowkeydown(e: KeyboardEvent) {
+    if (e.key !== ' ' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    if (settings.current.linkPreview === 'off' || !onquicklook) return
+    const target = e.target as Element | null
+    if (target?.closest?.('input, textarea, select, [contenteditable="true"], .quicklook, .palette, .lightbox')) return
+    const focused = rowOf(document.activeElement)
+    const hovered = pointerRow?.isConnected && pointerRow.matches(':hover') ? pointerRow : null
+    const row = focused ?? hovered
+    if (!row) return
+    e.preventDefault()
+    e.stopPropagation()
+    hidePreview(true)
+    onquicklook(row.dataset.preview!)
+  }
 
   // The sidebar's folder only (the index can cover the whole bundle around it).
   const shownFiles = $derived(tree.root ? index.markdownFiles.filter((f) => isUnder(f, tree.root!)) : index.markdownFiles)
@@ -121,7 +218,10 @@
   const minLevel = $derived(outline.length ? Math.min(...outline.map((o) => o.level)) : 1)
 </script>
 
-<aside class="sidebar">
+<svelte:window onkeydowncapture={onwindowkeydown} />
+
+<!-- svelte-ignore a11y_mouse_events_have_key_events -->
+<aside class="sidebar" {onmouseover} {onmouseout} {onfocusin} {onfocusout} onpointerdown={() => hidePreview(true)}>
   <div class="sidebar-head">
     <div class="segmented" role="tablist">
       <button role="tab" aria-selected={mode === 'files'} class:on={mode === 'files'} onclick={() => onmode('files')} title="Files (⇧⌘E)">
@@ -164,7 +264,7 @@
       >
         {#if filter.trim()}
           {#each filtered as f (f)}
-            <button class="tree-row flat" class:active={activeFile === f} onclick={(e) => onopen(f, e)} title={f}
+            <button class="tree-row flat" class:active={activeFile === f} onclick={(e) => onopen(f, e)} title={f} data-preview={f}
               onpointerdown={(e) => ondragfile(f, e, false)}
               oncontextmenu={(e) => { e.preventDefault(); oncontext({ name: basename(f), path: f, is_dir: false }, e) }}>
               <span class="name">{titles.own(f)}</span>
@@ -239,3 +339,25 @@
     <ThemeButton mode={appearance} onclick={ontheme} />
   </footer>
 </aside>
+
+{#if preview}
+  {@const shown = preview}
+  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+  <div
+    class="hover-preview markdown-body sidebar-preview"
+    style:left="{shown.x}px"
+    style:top={shown.above ? undefined : `${shown.y}px`}
+    style:bottom={shown.above ? `${shown.y}px` : undefined}
+    style:width="{shown.width}px"
+    onmouseenter={() => clearTimeout(hideTimer)}
+    onmouseleave={() => hidePreview()}
+    onclick={(e) => {
+      e.preventDefault()
+      hidePreview(true)
+      onopen(shown.path, e)
+    }}
+  >
+    {@html shown.html}
+  </div>
+{/if}
+

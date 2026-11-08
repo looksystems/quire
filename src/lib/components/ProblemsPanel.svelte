@@ -41,7 +41,7 @@
           {/if}
         </h3>
         {#each g.items as p, i (p.path + ':' + (p.line ?? 0) + ':' + i)}
-          <div class="problem" role="button" tabindex="0" title={p.path + (p.line ? `:${p.line}` : '')}
+          <div class="problem" role="button" tabindex="0" title={p.path + (p.line ? `:${p.line}` : '')} data-preview={p.path}
             onclick={(e) => onopen(p, e)}
             onkeydown={(e) => e.key === 'Enter' && onopen(p, e as unknown as MouseEvent)}>
             <div class="problem-msg">{p.message}</div>

@@ -223,6 +223,7 @@
         class="search-file"
         aria-expanded={open}
         title={f.path}
+        data-preview={f.path}
         onclick={() => (open ? search.collapsed.add(f.path) : search.collapsed.delete(f.path))}
       >
         <svg class="chev" class:open viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>

@@ -77,6 +77,7 @@
   aria-selected={active === entry.path}
   title={entry.path}
   data-path={entry.path}
+  data-preview={entry.is_dir ? undefined : entry.path}
   onclick={(e) => (entry.is_dir ? tree.toggle(entry.path) : onopen(entry.path, e))}
   onpointerdown={(e) => ondragfile(entry.path, e, entry.is_dir)}
   oncontextmenu={(e) => {

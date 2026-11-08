@@ -29,6 +29,8 @@ Settings › Links › Link previews:
 - **On hover:** pointing at a link to a note or footnote shows a small preview.
 - **Quick Look:** point at a link (or Tab to it) and press **Space** for a large preview, like Finder. Enter opens it (⌘↩ in a new tab, ⌥↩ to the right); Space or Esc closes. Images open in the image viewer, other files in macOS Quick Look, web pages as a preview card.
 
+The same goes for notes in the sidebar: files, Find in Files results and Problems preview on hover, or open in Quick Look with Space.
+
 Right-click any link for Quick Look, whatever the setting.
 
 ## Embeds and link cards

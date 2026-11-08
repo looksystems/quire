@@ -2105,6 +2105,8 @@
       onproblem={(p, e) => void openProblem(p, e)}
       onfixproblem={(p) => void fixProblem(p)}
       onfixindexes={() => void updateIndexes()}
+      renderPreview={(path) => views[activeId]?.previewHtml(path) ?? Promise.resolve(null)}
+      onquicklook={(path) => views[activeId]?.quickLookNote(path)}
     />
     <div class="resizer" role="separator" aria-orientation="vertical" onpointerdown={startResize}></div>
   {/if}

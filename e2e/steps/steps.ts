@@ -542,3 +542,40 @@ Then('Quick Open doesn\'t list {string}', async ({ world }, name: string) => {
 Given('copying as context checks first above {int} tokens', async ({ world }, n: number) => {
   await world.page.evaluate((n) => ((window as any).__contextWarnTokens = n), n)
 })
+
+// ---------- previews from the sidebar ----------
+
+Given('link previews are {string}', async ({ world }, mode: string) => {
+  await world.page.evaluate(async (mode) => {
+    const { settings } = await import('/src/lib/settings.svelte.ts')
+    await settings.set('linkPreview', mode as never)
+  }, mode)
+  await world.settle()
+})
+
+When('I hover {string} in the sidebar', async ({ world }, rel: string) => {
+  await world.menu('Show Files')
+  await world.page.locator(`.sidebar .tree-row[data-path="${world.abs(rel)}"]`).hover()
+  await world.settle(800)
+})
+
+When('I move the pointer away', async ({ world }) => {
+  await world.page.locator('.doc-area:not(.hidden) .markdown-body').hover()
+  await world.settle(600)
+})
+
+Then('a preview shows {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.sidebar-preview')).toContainText(text)
+})
+
+Then('no preview shows', async ({ world }) => {
+  await expect(world.page.locator('.hover-preview')).toHaveCount(0)
+})
+
+Then('Quick Look shows {string}', async ({ world }, title: string) => {
+  await expect(world.page.locator('.quicklook .ql-title')).toHaveText(title)
+})
+
+Then("Quick Look isn't open", async ({ world }) => {
+  await expect(world.page.locator('.quicklook')).toHaveCount(0)
+})
