@@ -139,7 +139,9 @@ function devFs(): Plugin {
         if (run && has) top = d
         else run = false
       }
-      return { okf: okf ?? (top !== start ? top : null), git }
+      let vault: string | null = null
+      for (const d of up(start)) if (fs.existsSync(path.join(d, '.obsidian')) && fs.statSync(path.join(d, '.obsidian')).isDirectory()) { vault = d; break }
+      return { okf: okf ?? (top !== start ? top : null), git, vault }
     },
     path_kind: ({ path: p }) => (!fs.existsSync(p) ? 'missing' : fs.statSync(p).isDirectory() ? 'dir' : 'file'),
     // Rough port of src-tauri/src/notes.rs (links + tags), for exercising the UI in a browser.

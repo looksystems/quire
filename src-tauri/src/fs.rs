@@ -142,6 +142,8 @@ pub struct ProjectRoots {
     okf: Option<String>,
     /// The nearest folder holding a `.git` (a repository or a worktree).
     git: Option<String>,
+    /// The nearest Obsidian vault (a folder holding `.obsidian/`).
+    vault: Option<String>,
 }
 
 fn declares_okf(index: &Path) -> bool {
@@ -192,8 +194,9 @@ pub fn project_roots_of(path: &Path, home: Option<&Path>) -> ProjectRoots {
         }
     }
     let okf = okf.or(run_top.filter(|t| t != start));
+    let vault = start.ancestors().take_while(|d| !stop(d)).find(|d| d.join(".obsidian").is_dir()).map(Path::to_path_buf);
     let s = |p: std::path::PathBuf| p.to_string_lossy().into_owned();
-    ProjectRoots { okf: okf.map(s), git: git.map(s) }
+    ProjectRoots { okf: okf.map(s), git: git.map(s), vault: vault.map(s) }
 }
 
 #[tauri::command]
@@ -231,7 +234,7 @@ mod roots_tests {
         fs::write(bundle.join("index.md"), "---\nokf_version: 0.2\n---\n# KB\n").unwrap();
         fs::write(bundle.join("metrics/churn.md"), "x").unwrap();
         let r = project_roots_of(&bundle.join("metrics/churn.md"), None);
-        assert_eq!(r, ProjectRoots { okf: s(&bundle), git: s(&repo) });
+        assert_eq!(r, ProjectRoots { okf: s(&bundle), git: s(&repo), vault: None });
         // Opening the bundle itself: it is the bundle.
         assert_eq!(project_roots_of(&bundle, None).okf, s(&bundle));
         fs::remove_dir_all(&t).unwrap();
@@ -254,6 +257,20 @@ mod roots_tests {
     }
 
     #[test]
+    fn finds_obsidian_vault() {
+        let t = tmp();
+        fs::create_dir_all(t.join("vault/.obsidian")).unwrap();
+        fs::create_dir_all(t.join("vault/daily/2026")).unwrap();
+        let r = project_roots_of(&t.join("vault/daily/2026"), None);
+        assert_eq!(r.vault, s(&t.join("vault")));
+        // A file named .obsidian isn't a vault.
+        fs::create_dir_all(t.join("other/sub")).unwrap();
+        fs::write(t.join("other/.obsidian"), "").unwrap();
+        assert_eq!(project_roots_of(&t.join("other/sub"), None).vault, None);
+        fs::remove_dir_all(&t).unwrap();
+    }
+
+    #[test]
     fn stops_at_repo_and_home() {
         let t = tmp();
         // A declared index.md above the repository doesn't count.
@@ -261,10 +278,10 @@ mod roots_tests {
         fs::create_dir_all(t.join("repo/.git")).unwrap();
         fs::create_dir_all(t.join("repo/notes")).unwrap();
         let r = project_roots_of(&t.join("repo/notes"), None);
-        assert_eq!(r, ProjectRoots { okf: None, git: s(&t.join("repo")) });
+        assert_eq!(r, ProjectRoots { okf: None, git: s(&t.join("repo")), vault: None });
         // Nothing at or above home.
         let r = project_roots_of(&t.join("repo/notes"), Some(&t.join("repo")));
-        assert_eq!(r, ProjectRoots { okf: None, git: None });
+        assert_eq!(r, ProjectRoots { okf: None, git: None, vault: None });
         fs::remove_dir_all(&t).unwrap();
     }
 }

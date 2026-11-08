@@ -26,6 +26,28 @@
   let account = $state('')
   let defaultError = $state<string | null>(null)
 
+  // Answers to "Open the whole bundle or repository?", per folder (kept by the windows in localStorage).
+  const CHOICES = 'quire:rootChoice'
+  function readChoices(): [string, string][] {
+    try {
+      return Object.entries(JSON.parse(localStorage.getItem(CHOICES) ?? '{}') as Record<string, string>).sort((a, b) => a[0].localeCompare(b[0]))
+    } catch {
+      return []
+    }
+  }
+  let choices = $state<[string, string][]>(readChoices())
+  function forget(path: string | null) {
+    try {
+      if (path === null) localStorage.removeItem(CHOICES)
+      else localStorage.setItem(CHOICES, JSON.stringify(Object.fromEntries(readChoices().filter(([k]) => k !== path))))
+    } catch {
+      /* nothing kept */
+    }
+    choices = readChoices()
+  }
+  /** A folder's name (the whole path is its tooltip). */
+  const short = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
+
   async function makeDefault() {
     defaultError = null
     try {
@@ -38,6 +60,9 @@
 
   onMount(() => {
     void settings.init()
+    // Other windows remember answers while this one is open.
+    const onStorage = (e: StorageEvent) => e.key !== null && e.key !== CHOICES ? undefined : void (choices = readChoices())
+    window.addEventListener('storage', onStorage)
     void getAppearance().then((a) => (appearance = a))
     void getLinkPreviewsAuto().then((v) => (linkPreviews = v))
     void defaultAppStatus().then((d) => (defaultApp = d))
@@ -59,6 +84,7 @@
     window.addEventListener('keydown', esc)
     return () => {
       window.removeEventListener('keydown', esc)
+      window.removeEventListener('storage', onStorage)
       un.forEach((p) => p.then((f) => f()))
     }
   })
@@ -236,7 +262,20 @@
         {/each}
       </div>
     </div>
-    <p class="hint">When a note or folder you open is inside an OKF bundle or a git repository, Quire can open that instead, so links, search, the bundle’s index and log work across all of it.</p>
+    <p class="hint">When a note or folder you open is inside an OKF bundle, an Obsidian vault or a git repository, Quire can open that instead, so the sidebar, links and search cover all of it. Inside an OKF bundle, links, the bundle’s log and its index.md files work across it either way.</p>
+    {#if choices.length}
+      <div class="choices" aria-label="Remembered folders">
+        <div class="choices-head"><span>Remembered folders</span><button class="link" onclick={() => forget(null)}>Forget All</button></div>
+        {#each choices as [from, to] (from)}
+          <div class="choice">
+            <span class="choice-text" title={from === to ? from : `${from} → ${to}`}>
+              {#if from === to}<strong>{short(from)}</strong> opens as it is{:else}<strong>{short(from)}</strong> opens <strong>{short(to)}</strong>{/if}
+            </span>
+            <button class="link" onclick={() => forget(from)}>Forget</button>
+          </div>
+        {/each}
+      </div>
+    {/if}
     <div class="row">
       <span class="label wide">Closing the last pane</span>
       <div class="segmented" role="radiogroup" aria-label="Closing the last pane">
@@ -332,6 +371,47 @@
   }
   .grow {
     flex: 1;
+  }
+  .choices {
+    margin-top: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12.5px;
+  }
+  .choices-head,
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+  }
+  .choices-head {
+    border-bottom: 1px solid var(--border);
+    color: var(--fg-muted);
+    font-weight: 600;
+  }
+  .choices-head span,
+  .choice-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .choice-text {
+    color: var(--fg-muted);
+  }
+  .choice-text strong {
+    color: var(--fg);
+    font-weight: 500;
+  }
+  .link {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
   }
   .hint.error {
     color: #cf222e;

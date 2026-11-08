@@ -7,7 +7,7 @@
   import ProblemsPanel from './ProblemsPanel.svelte'
   import type { Problem } from '../problems'
   import type { FileIndexState, TreeState } from '../workspace.svelte'
-  import { basename, displayName, relative } from '../paths'
+  import { basename, displayName, isUnder, relative } from '../paths'
   import TreeNode from './TreeNode.svelte'
   import ThemeButton from './ThemeButton.svelte'
   import type { Appearance } from '../api'
@@ -91,7 +91,9 @@
     onfixindexes,
   }: Props = $props()
 
-  const noteCount = $derived(index.markdownFiles.length)
+  // The sidebar's folder only (the index can cover the whole bundle around it).
+  const shownFiles = $derived(tree.root ? index.markdownFiles.filter((f) => isUnder(f, tree.root!)) : index.markdownFiles)
+  const noteCount = $derived(shownFiles.length)
 
   let filter = $state('')
 
@@ -104,7 +106,7 @@
   const filtered = $derived.by(() => {
     const q = filter.trim().toLowerCase()
     if (!q) return []
-    return index.markdownFiles.filter((f) => relative(tree.root, f).toLowerCase().includes(q) || titles.own(f).toLowerCase().includes(q)).slice(0, 300)
+    return shownFiles.filter((f) => relative(tree.root, f).toLowerCase().includes(q) || titles.own(f).toLowerCase().includes(q)).slice(0, 300)
   })
 
   let outlineEl: HTMLElement | undefined = $state()

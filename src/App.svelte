@@ -142,13 +142,21 @@
   // ---------- workspace + panes ----------
   const tree = new TreeState()
   const index = new FileIndexState()
+  /**
+   * The folder the window works in: links, backlinks, search, indexes. Usually the one
+   * you opened (`opened`); when that's inside an OKF bundle, the bundle, so links and
+   * the bundle's log and indexes work while the sidebar shows only your folder.
+   */
   let root = $state<string | null>(null)
+  /** The folder you opened (the sidebar's). */
+  let opened = $state<string | null>(null)
   let quickOpen = $state(false)
   let palette = $state(false)
   let paletteLinkPreviews = $state(false)
   let dragging = $state(false)
   const notes = new NoteIndexState()
-  const search = new SearchState(() => index.markdownFiles, notes)
+  // Find in Files looks in the sidebar's folder (the index may cover the bundle around it).
+  const search = new SearchState(() => (opened && opened !== root ? index.markdownFiles.filter((f) => isUnder(f, opened!)) : index.markdownFiles), notes)
 
   // ---------- toast ----------
   let toast = $state<{ msg: string; undo: boolean } | null>(null)
@@ -283,7 +291,7 @@
 
   $effect(() => {
     const file = active?.file
-    void win.setTitle(file ? titles.of(file) : root ? basename(root) : 'Quire')
+    void win.setTitle(file ? titles.of(file) : opened ? basename(opened) : 'Quire')
   })
 
   $effect(() => {
@@ -366,8 +374,8 @@
   }
 
   async function openIn(path: string, where: OpenWhere, anchor?: string) {
-    if (where === 'tab') await openWindow({ folder: root, file: path, anchor, tab: true })
-    else if (where === 'window') await openWindow({ folder: root, file: path, anchor, tab: false })
+    if (where === 'tab') await openWindow({ folder: opened, file: path, anchor, tab: true })
+    else if (where === 'window') await openWindow({ folder: opened, file: path, anchor, tab: false })
     else if (where === 'right' || where === 'down') await split(where, path, anchor)
     else await view().load(path, { anchor })
   }
@@ -399,14 +407,23 @@
   // ---------- opening things ----------
 
   async function setRoot(path: string | null) {
-    root = path
+    const bundle = path ? await bundleAround(path) : null
+    opened = path
+    root = bundle ?? path
+    notes.scope = bundle ? path : null
     tree.setRoot(path)
     index.clear()
-    if (path) {
-      addRecent(path, 'folder')
-      await index.load(path, tree.showHidden).catch(() => {})
-      notes.schedule(index, path, 0)
+    if (root) {
+      addRecent(path!, 'folder')
+      await index.load(root, tree.showHidden).catch(() => {})
+      notes.schedule(index, root, 0)
     } else notes.clear()
+  }
+
+  /** The OKF bundle `path` is a folder inside of (not the bundle itself), if any. */
+  async function bundleAround(path: string): Promise<string | null> {
+    const found = await projectRoots(path).catch(() => null)
+    return found?.okf && found.okf !== path && isUnder(path, found.okf) ? found.okf : null
   }
 
   function onPaneLoaded(id: string, path: string) {
@@ -415,10 +432,10 @@
   }
 
   async function autoOpenIndex() {
-    if (!root || active.file) return
+    if (!opened || active.file) return
     const candidates = ['README.md', 'readme.md', 'Readme.md', 'index.md', 'INDEX.md']
     for (const c of candidates) {
-      const p = join(root, c)
+      const p = join(opened, c)
       if (index.files.includes(p)) {
         await view().load(p)
         return
@@ -451,7 +468,7 @@
   /** Open a file from a dialog / drop / recents: reuse this window when it makes sense. */
   async function openFileSmart(path: string, newTab = false) {
     if (root && isUnder(path, root)) {
-      if (newTab) await openWindow({ folder: root, file: path, tab: true })
+      if (newTab) await openWindow({ folder: opened, file: path, tab: true })
       else await view().load(path)
       return
     }
@@ -465,14 +482,24 @@
     }
   }
 
-  type Enclosing = { kind: 'bundle' | 'repository'; path: string }
+  type Enclosing = { kind: 'bundle' | 'vault' | 'repository'; path: string }
   /** Bundles / repositories this window's folder is inside, offered in a banner (Settings › Windows). */
   let rootOffer = $state<{ base: string; options: Enclosing[] } | null>(null)
-  const shownOffer = $derived(rootOffer && rootOffer.base === root ? rootOffer : null)
+  const shownOffer = $derived(rootOffer && rootOffer.base === opened ? rootOffer : null)
   const ROOT_CHOICE = 'rootChoice'
   const ENCLOSING: Record<Enclosing['kind'], { the: string; name: string; noun: string }> = {
     bundle: { the: 'the OKF bundle', name: 'Bundle', noun: 'bundle' },
+    vault: { the: 'the Obsidian vault', name: 'Vault', noun: 'vault' },
     repository: { the: 'the repository', name: 'Repository', noun: 'repository' },
+  }
+  /** "Not now": not offered again in this window (session storage lasts as long as it). */
+  const LATER = 'quire:rootLater'
+  function laterSet(): Set<string> {
+    try {
+      return new Set(JSON.parse(sessionStorage.getItem(LATER) ?? '[]') as string[])
+    } catch {
+      return new Set()
+    }
   }
 
   /**
@@ -485,8 +512,10 @@
     if (mode === 'never') return { folder: base, offer: [] }
     const found = await projectRoots(base).catch(() => null)
     const options: Enclosing[] = []
-    if (found?.okf && found.okf !== base && isUnder(base, found.okf)) options.push({ kind: 'bundle', path: found.okf })
-    if (found?.git && found.git !== base && isUnder(base, found.git) && found.git !== found.okf) options.push({ kind: 'repository', path: found.git })
+    // One per folder (a bundle before a vault before a repository), nearest first.
+    for (const [kind, path] of [['bundle', found?.okf], ['vault', found?.vault], ['repository', found?.git]] as const)
+      if (path && path !== base && isUnder(base, path) && !options.some((o) => o.path === path)) options.push({ kind, path })
+    options.sort((a, b) => b.path.length - a.path.length)
     if (!options.length) return { folder: base, offer: [] }
     if (mode === 'always') return { folder: options[0].path, offer: [] }
     const chosen = pref<Record<string, string>>(ROOT_CHOICE, {})
@@ -495,6 +524,7 @@
     // A bundle or repository you've had open as the folder before opens for anything inside it.
     const used = options.find((o) => chosen[o.path] === o.path)
     if (used) return { folder: used.path, offer: [] }
+    if (laterSet().has(base)) return { folder: base, offer: [] }
     return { folder: base, offer: options }
   }
 
@@ -530,7 +560,13 @@
       return
     }
     if (how === 'never') settings.set('openEnclosing', 'never')
-    else rememberRoot(rootOffer.base, rootOffer.base)
+    else {
+      try {
+        sessionStorage.setItem(LATER, JSON.stringify([...laterSet(), rootOffer.base]))
+      } catch {
+        /* asked again next time */
+      }
+    }
     rootOffer = null
   }
 
@@ -580,8 +616,8 @@
   /** Where a new note goes: the active note's folder (inside the open folder), else the folder. */
   function newNoteDir(): string | null {
     const f = active?.file
-    if (f && (!root || isUnder(f, root))) return dirname(f)
-    return root
+    if (f && (!opened || isUnder(f, opened))) return dirname(f)
+    return opened
   }
 
   /** After changing files: reload the tree, file index and link/tag index (waiting for all three). */
@@ -614,7 +650,7 @@
     else view().focusEditor()
   }
 
-  async function newFolder(dir: string | null = root) {
+  async function newFolder(dir: string | null = opened) {
     if (!dir) return
     try {
       const path = await createFolder(dir)
@@ -1011,7 +1047,7 @@
         read: readText,
         missingIndex: settings.current.problemsMissingIndex,
       })
-      if (run === problemRun) problems = found
+      if (run === problemRun) problems = opened && opened !== r ? found.filter((p) => isUnder(p.path, opened!)) : found
     } finally {
       if (run === problemRun) checkingProblems = false
     }
@@ -1239,12 +1275,12 @@
     if (!root) return
     const menu = await Menu.new({
       items: [
-        { id: 'new', text: 'New Note', action: () => newNote(root) },
-        { id: 'folder', text: 'New Folder', action: () => newFolder(root) },
+        { id: 'new', text: 'New Note', action: () => newNote(opened) },
+        { id: 'folder', text: 'New Folder', action: () => newFolder(opened) },
         { item: 'Separator' as const },
-        { id: 'overview', text: 'Show Overview', action: () => showOverview(root!) },
+        { id: 'overview', text: 'Show Overview', action: () => showOverview(opened!) },
         { item: 'Separator' as const },
-        { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(root!) },
+        { id: 'reveal', text: 'Reveal in Finder', action: () => revealItemInDir(opened!) },
       ],
     })
     await menu.popup()
@@ -1276,8 +1312,8 @@
           { id: 'open', text: 'Open', action: () => view().load(entry.path) },
           { id: 'right', text: 'Open to the Right', action: () => openIn(entry.path, 'right') },
           { id: 'down', text: 'Open Below', action: () => openIn(entry.path, 'down') },
-          { id: 'tab', text: 'Open in New Tab', action: () => openWindow({ folder: root, file: entry.path, tab: true }) },
-          { id: 'win', text: 'Open in New Window', action: () => openWindow({ folder: root, file: entry.path, tab: false }) },
+          { id: 'tab', text: 'Open in New Tab', action: () => openWindow({ folder: opened, file: entry.path, tab: true }) },
+          { id: 'win', text: 'Open in New Window', action: () => openWindow({ folder: opened, file: entry.path, tab: false }) },
           { id: 'ext', text: 'Open in Default App', action: () => openLocal(entry.path) },
         ]
     const menu = await Menu.new({
@@ -1297,7 +1333,7 @@
   async function command(id: string) {
     switch (id) {
       case 'new_tab':
-        return openWindow({ folder: root, tab: true })
+        return openWindow({ folder: opened, tab: true })
       case 'open_file':
         return chooseFile()
       case 'open_folder':
@@ -1308,7 +1344,7 @@
         else await chooseFile()
         return
       case 'reveal':
-        if (active.file || root) await revealItemInDir((active.file ?? root)!)
+        if (active.file || opened) await revealItemInDir((active.file ?? opened)!)
         return
       case 'open_external':
         if (active.file) await openLocal(active.file)
@@ -1626,12 +1662,12 @@
 
   /** The folder a sidebar item dragged to (x, y) would move into, if it can go there. */
   function folderAt(x: number, y: number, path: string): string | null {
-    if (!root || !(root === path || isUnder(path, root))) return null
+    if (!opened || !(opened === path || isUnder(path, opened))) return null
     const el = document.elementFromPoint(x, y)
     if (!el?.closest('.sidebar .tree')) return null
     const row = el.closest<HTMLElement>('.tree-row')
     let dir: string | null = null
-    if (!row) dir = root
+    if (!row) dir = opened
     else if (row.dataset.path) dir = row.classList.contains('dir') ? row.dataset.path : dirname(row.dataset.path)
     if (!dir || dir === dirname(path) || dir === path || isUnder(dir, path)) return null
     return dir
@@ -1659,7 +1695,7 @@
       if (folder !== springDir) {
         clearTimeout(spring)
         springDir = folder
-        if (folder && folder !== root && !tree.expanded.has(folder)) spring = window.setTimeout(() => tree.expanded.has(folder) || tree.toggle(folder), 700)
+        if (folder && folder !== opened && !tree.expanded.has(folder)) spring = window.setTimeout(() => tree.expanded.has(folder) || tree.toggle(folder), 700)
       }
       let zone = folder || isDir ? null : zoneAt(ev.clientX, ev.clientY)
       // The middle of a note being edited: drop inserts a link there (edges still split).
@@ -1732,7 +1768,7 @@
 
   function snapshot(): SessionState {
     return {
-      root,
+      root: opened,
       sidebar: { visible: sidebarVisible, mode: sidebarMode },
       layout: $state.snapshot(layout) as LayoutNode,
       panes: Object.fromEntries(
@@ -1824,7 +1860,7 @@
   titles.lookup = (p) => (settings.current.noteTitles ? notes.info(p)?.title : undefined)
 
   // Dev only: drive sidebar file operations from tests (their context menu is native).
-  if (import.meta.env.DEV) (window as unknown as { __root: () => string | null }).__root = () => root
+  if (import.meta.env.DEV) (window as unknown as { __root: () => string | null }).__root = () => opened
   if (import.meta.env.DEV) (window as unknown as { __files: object }).__files = { trashEntry, moveEntry, renameEntry, renameTag, undoLast, showOverview, folderIndex, updateIndexes }
 
   onMount(() => {
@@ -1932,7 +1968,7 @@
       onopen={openFromSidebar}
       oncontext={sidebarContext}
       onrename={renameEntry}
-      onnewnote={() => newNote(root)}
+      onnewnote={() => newNote(opened)}
       onrootcontext={rootContext}
       onheading={(id) => view().scrollToAnchor(id)}
       onopenfolder={chooseFolder}
@@ -2090,7 +2126,7 @@
 
   {#if fileDrag}
     <div class="drag-ghost" style:left="{fileDrag.x}px" style:top="{fileDrag.y}px">
-      {isMarkdown(fileDrag.path) ? titles.of(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest">→ {fileDrag.folder === root ? basename(root) : basename(fileDrag.folder)}</span>{:else if fileDrag.link}<span class="drag-dest">Insert link</span>{/if}
+      {isMarkdown(fileDrag.path) ? titles.of(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest">→ {fileDrag.folder === opened ? basename(opened) : basename(fileDrag.folder)}</span>{:else if fileDrag.link}<span class="drag-dest">Insert link</span>{/if}
     </div>
   {/if}
 

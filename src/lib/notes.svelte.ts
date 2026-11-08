@@ -55,6 +55,14 @@ export class NoteIndexState {
   /** Bumped after every rebuild (for reactivity). */
   version = $state(0)
   ready = $state(false)
+  /**
+   * Search, filters and their counts look only in here (the sidebar's folder) when set;
+   * links and backlinks still cover everything (the bundle around it).
+   */
+  scope = $state<string | null>(null)
+  #inScope(path: string): boolean {
+    return !this.scope || isUnder(path, this.scope)
+  }
   #backlinks = new Map<string, Backlink[]>()
   #tags = new Map<string, { path: string; mention: Mention }[]>()
   #notes: string[] = []
@@ -220,7 +228,7 @@ export class NoteIndexState {
   typeCounts(): { type: string; count: number }[] {
     void this.version
     const counts = new Map<string, number>()
-    for (const i of this.#info.values()) if (i.type) counts.set(i.type, (counts.get(i.type) ?? 0) + 1)
+    for (const [p, i] of this.#info) if (i.type && this.#inScope(p)) counts.set(i.type, (counts.get(i.type) ?? 0) + 1)
     return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type))
   }
 
@@ -229,8 +237,8 @@ export class NoteIndexState {
     void this.version
     const now = Date.now()
     const c: Lifecycle = { stable: 0, draft: 0, deprecated: 0, other: 0, noStatus: 0, stale: 0, fresh: 0, human: 0, machine: 0, unverified: 0, concepts: 0 }
-    for (const i of this.#info.values()) {
-      if (!i.type) continue
+    for (const [p, i] of this.#info) {
+      if (!i.type || !this.#inScope(p)) continue
       c.concepts++
       const st = i.status ?? 'stable'
       if (st === 'stable' || st === 'draft' || st === 'deprecated') c[st]++
@@ -308,6 +316,7 @@ export class NoteIndexState {
     const now = Date.now()
     const files: FileMatches[] = []
     for (const path of this.#notes) {
+      if (!this.#inScope(path)) continue
       const passing = clauses.map((c) => c.filter((f) => this.#passes(path, f, now)))
       if (passing.some((c) => !c.length)) continue
       const matches: LineMatch[] = []
@@ -388,7 +397,11 @@ export class NoteIndexState {
   tagCounts(): TagCount[] {
     void this.version
     return [...this.#tags.entries()]
-      .map(([tag, list]) => ({ tag: list[0]?.mention.value ?? tag, count: new Set(list.map((l) => l.path)).size }))
+      .map(([tag, all]) => {
+        const list = all.filter((l) => this.#inScope(l.path))
+        return { tag: list[0]?.mention.value ?? tag, count: new Set(list.map((l) => l.path)).size }
+      })
+      .filter((t) => t.count > 0)
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
   }
 
@@ -401,6 +414,7 @@ export class NoteIndexState {
     for (const [key, list] of this.#tags) {
       if (key !== t && !key.startsWith(t + '/')) continue
       for (const { path, mention } of list) {
+        if (!this.#inScope(path)) continue
         const f = byFile.get(path) ?? { path, matches: [], total: 0 }
         f.matches.push({ line: mention.line, text: mention.text, ranges: [[mention.start, mention.end]] })
         f.total++
@@ -414,7 +428,6 @@ export class NoteIndexState {
   }
 }
 
-/** Same resolution as clicking the link: relative path first, then Obsidian-style by name. */
 /** A link to a folder (`playbooks/`, as index.md files have): fine if it has files in it. */
 function isFolder(index: FileIndexState, root: string, from: string, value: string, bundle: string | null): boolean {
   const v = value.trim().replace(/\/+$/, '')
@@ -441,6 +454,7 @@ function exactTarget(index: FileIndexState, root: string, from: string, value: s
   return null
 }
 
+/** Same resolution as clicking the link: relative path first, then Obsidian-style by name. */
 function resolveTarget(index: FileIndexState, root: string, from: string, value: string, bundle: string | null = null): string | null {
   const v = value.trim()
   if (!v) return null

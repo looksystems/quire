@@ -17,7 +17,7 @@ Feature: Opening a note or folder inside a bundle or repository
     Then "log.md" contains "[Churn Rate](/metrics/churn-rate.md)"
     And "metrics/log.md" does not exist
 
-  Scenario: Not now keeps the folder, and isn't offered again for it
+  Scenario: Not now keeps the folder, and isn't offered again in that window
     Given the "okf" vault
     When I open "metrics/churn-rate.md" from Finder
     And I click "Not now" in the offer
@@ -25,6 +25,33 @@ Feature: Opening a note or folder inside a bundle or repository
     When I open "metrics/churn-rate.md" from Finder
     Then nothing is offered
     And the open folder is "metrics"
+    Given I start a new window
+    When I open "metrics/churn-rate.md" from Finder
+    Then Quire offers "metrics is inside the OKF bundle okf"
+
+  Scenario: With only a folder of a bundle open, links and the log still work across the bundle
+    Given the "okf" vault
+    When I open "metrics/churn-rate.md" from Finder
+    And I click "Not now" in the offer
+    Then the open folder is "metrics"
+    And the sidebar counts 4 notes
+    When I choose "Add Log Entry"
+    Then "log.md" contains "[Churn Rate](/metrics/churn-rate.md)"
+    And "metrics/log.md" does not exist
+
+  Scenario: Remembered answers can be forgotten in Settings
+    Given the "okf" vault
+    When I open "metrics/churn-rate.md" from Finder
+    And I click "Open “okf”" in the offer
+    When I open Settings
+    Then Settings remembers "metrics opens okf"
+    And Settings remembers "okf opens as it is"
+    When I forget "metrics opens okf" in Settings
+    Then Settings remembers "okf opens as it is"
+    When I forget all folders in Settings
+    Then Settings remembers no folders
+    When I open "metrics/churn-rate.md" from Finder
+    Then Quire offers "metrics is inside the OKF bundle okf"
 
   Scenario: The answer is remembered for the folder
     Given the "okf" vault
@@ -64,6 +91,14 @@ Feature: Opening a note or folder inside a bundle or repository
     And the vault is a git repository
     When I open "sub/Deep.md" from Finder
     Then Quire offers "sub is inside the repository basic"
+    When I click "Open “basic”" in the offer
+    Then the open folder is "."
+
+  Scenario: A note from Finder offers its Obsidian vault
+    Given the "basic" vault
+    And the vault is an Obsidian vault
+    When I open "sub/Deep.md" from Finder
+    Then Quire offers "sub is inside the Obsidian vault basic"
     When I click "Open “basic”" in the offer
     Then the open folder is "."
 

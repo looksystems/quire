@@ -378,3 +378,39 @@ Given('the setting {string} is on', async ({ world }, key: string) => {
   }, key)
   await world.settle(600)
 })
+
+// ---------- windows and Settings ----------
+
+Given('I start a new window', async ({ world }) => {
+  // What a window keeps for itself (session storage) goes with it.
+  await world.page.evaluate(() => sessionStorage.clear())
+})
+
+When('I open Settings', async ({ world }) => {
+  await world.page.goto('/?view=settings')
+  await expect(world.page.locator('h2', { hasText: 'Windows' })).toBeVisible()
+})
+
+Then('Settings remembers {string}', async ({ world }, text: string) => {
+  await expect(world.page.locator('.choice', { hasText: text })).toBeVisible()
+})
+
+Then('Settings remembers no folders', async ({ world }) => {
+  await expect(world.page.locator('.choices')).toHaveCount(0)
+})
+
+When('I forget {string} in Settings', async ({ world }, text: string) => {
+  await world.page.locator('.choice', { hasText: text }).getByRole('button', { name: 'Forget' }).click()
+})
+
+When('I forget all folders in Settings', async ({ world }) => {
+  await world.page.getByRole('button', { name: 'Forget All' }).click()
+})
+
+Then(/^the sidebar counts (\d+) notes?$/, async ({ world }, n: string) => {
+  await expect(world.page.locator('.sidebar-count')).toHaveText(new RegExp(`^${n} note`))
+})
+
+Given('the vault is an Obsidian vault', async ({ world }) => {
+  world.mkdir('.obsidian')
+})
