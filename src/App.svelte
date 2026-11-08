@@ -56,6 +56,7 @@
     watchPaths,
     type Appearance,
     type Entry,
+    type LineEdit,
     type LineMatch,
     type Mention,
     type Recent,
@@ -71,7 +72,8 @@
     replaceInLines,
     userName,
   } from './lib/api'
-  import { encodeDest, mover, planEdits, retarget, type LineEdit } from './lib/relink'
+  import { encodeDest, mover, planEdits, retarget } from './lib/relink'
+  import { FileEdits } from './lib/edits'
   import { headingList, retargetHeading, type HeadingChanges } from './lib/headings'
   import { renameTagInText, validTag } from './lib/tags'
   import { PaneState, lastScroll, type OpenWhere } from './lib/pane.svelte'
@@ -173,37 +175,30 @@
 
   // ---------- undo for file operations ----------
 
-  /** A rename, move, trash or link rewrite that ⌘Z can take back (outside text fields). */
-  interface UndoStep {
-    /** "Rename", "Move to Trash"… for messages. */
-    label: string
-    undo: () => Promise<void>
-  }
-  const undoStack: UndoStep[] = []
-
-  function pushUndo(step: UndoStep) {
-    undoStack.push(step)
-    if (undoStack.length > 30) undoStack.shift()
-  }
+  /** Changes Quire makes to files for you, and ⌘Z for them (src/lib/edits.ts). */
+  const fileEdits = new FileEdits({
+    read: readText,
+    write: writeTextFile,
+    remove: async (path) => void (await trashPath(path)),
+    replaceLines: replaceInLines,
+    isDirty: (path) => [...panes.values()].some((p) => p.file === path && p.dirty),
+    changed: async (paths) => {
+      for (const p of panes.values()) if (p.file && paths.includes(p.file)) await views[p.id]?.rerender()
+      await refreshFiles()
+    },
+  })
 
   async function undoLast() {
-    const step = undoStack.pop()
-    if (!step) return notify('Nothing to undo')
     toast = null
     try {
-      await step.undo()
+      const label = await fileEdits.undo()
+      if (!label) return notify('Nothing to undo')
       await refreshFiles()
-      notify(`Undid ${step.label}`)
+      notify(`Undid ${label}`)
     } catch (e) {
-      notify(`Couldn’t undo ${step.label}: ${e}`)
+      const { label, error } = e as { label: string; error: unknown }
+      notify(`Couldn’t undo ${label}: ${error}`)
     }
-  }
-
-  /** Put link edits back as they were (edits name each note's path; `map` gives where it is now). */
-  async function revertEdits(edits: LineEdit[], map: (p: string) => string = (p) => p) {
-    const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!))
-    const back = edits.map((e) => ({ path: map(e.path), line: e.line, old: e.new, new: e.old })).filter((e) => !dirty.has(e.path))
-    if (back.length) await replaceInLines(back)
   }
 
   /** Edit › Undo / Redo: typing in a field or the editor, otherwise the last file operation. */
@@ -840,23 +835,21 @@
     let msg = verb === 'Rename' ? `Renamed “${entryName(entry)}”` : `Moved “${shownName(entry)}” to “${basename(dirname(real))}”`
     if (update && edits.length) {
       try {
-        await replaceInLines(edits)
-        applied = edits
-        await refreshFiles()
+        applied = (await fileEdits.editLines(edits)).edits
         const files = new Set(edits.map((e) => e.path)).size
         msg += ` and updated ${plural(edits.length, 'link')} in ${plural(files, 'note')}${skipped ? ` (${skipped} skipped: unsaved changes)` : ''}`
       } catch (e) {
         msg += `, but couldn’t update links: ${e}`
       }
     } else if (skipped && mode !== 'never') msg += ' (links in notes with unsaved changes weren’t updated)'
-    pushUndo({
+    fileEdits.record({
       label: verb === 'Rename' ? 'Rename' : 'Move',
       undo: async () => {
         if ((await pathKind(real)) === 'missing') throw `“${basename(real)}” is no longer there.`
         if ((await pathKind(from)) !== 'missing') throw `“${basename(from)}” already exists.`
         const back = dirname(real) === dirname(from) ? await renamePath(real, basename(from)) : await movePath(real, dirname(from))
         moved(real, back)
-        await revertEdits(applied, mover(real, back))
+        await fileEdits.undoLines(applied, mover(real, back))
         if (root && isUnder(back, root)) await tree.reveal(back)
       },
     })
@@ -897,9 +890,8 @@
       if (answer !== 'Update Links' && answer !== 'Ok') return
     }
     try {
-      if (edits.length) await replaceInLines(edits)
+      if (edits.length) await fileEdits.editLines(edits)
       await own.apply()
-      await refreshFiles()
     } catch (e) {
       return notify(`Couldn’t update links: ${e}`)
     }
@@ -935,16 +927,7 @@
     const r = await view()?.editText(fn)
     if (!r) return notify('Nothing to change')
     await refreshFiles()
-    if (r.saved) {
-      pushUndo({
-        label,
-        undo: async () => {
-          if ((await readText(r.path)) !== r.after) throw 'the note has changed since.'
-          await writeTextFile(r.path, r.before)
-          for (const p of panes.values()) if (p.file === r.path) await views[p.id]?.rerender()
-        },
-      })
-    }
+    if (r.saved) fileEdits.remember(label, [{ path: r.path, before: r.before, after: r.after }])
     notify(`${label}: “${titles.of(r.path)}”${r.saved ? '' : ' (save to keep it)'}`, r.saved)
   }
 
@@ -966,24 +949,12 @@
       if (d === bundle || !isUnder(d, bundle) || d === dirname(d)) break
     }
     const path = log ?? join(bundle, 'log.md')
-    if ([...panes.values()].some((p) => p.file === path && p.dirty)) return notify('Save the log first')
     const before = log ? await readText(path) : null
     const link = file === path ? '' : ` [${titles.of(file).replace(/([[\]])/g, '\\$1')}](${encodeDest('/' + relative(bundle, file))})`
     const { text, line } = addLogEntry(before ?? '', `* **Update**:${link} `)
-    try {
-      await writeTextFile(path, text)
-    } catch (e) {
-      return notify(`Couldn’t write the log: ${e}`)
-    }
-    await refreshFiles()
-    pushUndo({
-      label: 'Add Log Entry',
-      undo: async () => {
-        if ((await readText(path)) !== text) throw 'the log has changed since.'
-        if (before === null) await trashPath(path)
-        else await writeTextFile(path, before)
-      },
-    })
+    const r = await fileEdits.apply('Add Log Entry', [{ path, before, after: text }])
+    if (r.skipped.length) return notify('Save the log first')
+    if (r.error !== undefined) return notify(`Couldn’t write the log: ${r.error}`)
     await view().load(path)
     await view().editAtLine(line)
   }
@@ -1049,30 +1020,9 @@
       applyLabel: files.length === 1 ? (files[0].before === null ? 'Create' : 'Update') : `Update ${plural(files.length, 'File')}`,
       apply: async () => {
         changesPreview = null
-        const done: FileChange[] = []
-        try {
-          for (const f of files) {
-            await writeTextFile(f.path, f.after)
-            done.push(f)
-          }
-        } catch (e) {
-          notify(`Couldn’t write ${done.length ? 'all of them' : 'the files'}: ${e}`)
-        }
-        await refreshFiles()
-        if (!done.length) return
-        pushUndo({
-          label: 'Update index.md Files',
-          undo: async () => {
-            let changed = 0
-            for (const f of done) {
-              if ((await readText(f.path).catch(() => null)) !== f.after) changed++
-              else if (f.before === null) await trashPath(f.path)
-              else await writeTextFile(f.path, f.before)
-            }
-            if (changed) throw `${plural(changed, 'file')} changed since and ${changed === 1 ? 'was' : 'were'} left alone.`
-          },
-        })
-        notify(`Updated ${plural(done.length, 'index.md file')}`, true)
+        const r = await fileEdits.apply('Update index.md Files', files)
+        if (r.error !== undefined) notify(`Couldn’t write ${r.changes.length ? 'all of them' : 'the files'}: ${r.error}`)
+        else if (r.changes.length) notify(`Updated ${plural(r.changes.length, 'index.md file')}`, true)
       },
     }
   }
@@ -1162,27 +1112,13 @@
   }
 
   /** Change a note on disk (not one with unsaved edits), with ⌘Z. */
+  /** Rewrite one note for a fix, as a ⌘Z step (a note with unsaved edits is left alone). */
   async function rewriteNote(path: string, label: string, fn: (text: string) => string): Promise<boolean> {
-    if ([...panes.values()].some((p) => p.file === path && p.dirty)) {
-      notify(`Save “${titles.own(path)}” first`)
-      return false
-    }
-    const before = await readText(path)
-    const after = fn(before)
-    if (after === before) return false
-    await writeTextFile(path, after)
-    for (const p of panes.values()) if (p.file === path) await views[p.id]?.rerender()
-    await refreshFiles()
-    pushUndo({
-      label,
-      undo: async () => {
-        if ((await readText(path)) !== after) throw 'the note has changed since.'
-        await writeTextFile(path, before)
-        for (const p of panes.values()) if (p.file === path) await views[p.id]?.rerender()
-      },
-    })
-    notify(`${label}: “${titles.own(path)}”`, true)
-    return true
+    const r = await fileEdits.rewrite(label, [path], fn)
+    if (r.skipped.length) notify(`Save “${titles.own(path)}” first`)
+    else if (r.error !== undefined) notify(`Couldn’t fix it: ${r.error}`)
+    else if (r.changes.length) notify(`${label}: “${titles.own(path)}”`, true)
+    return r.changes.length > 0
   }
 
   async function fixProblem(p: Problem) {
@@ -1224,7 +1160,7 @@
         case 'create': {
           const made = await createNote(dirname(fix.path), basename(fix.path))
           await refreshFiles()
-          pushUndo({ label: 'Create Note', undo: async () => void (await trashPath(made)) })
+          fileEdits.record({ label: 'Create Note', undo: async () => void (await trashPath(made)) })
           await view().load(made)
           notify(`Created “${basename(made)}”`, true)
           return
@@ -1288,37 +1224,21 @@
       })
       if (answer !== 'Rename' && answer !== 'Ok') return
     }
-    const changes: { path: string; before: string; after: string }[] = []
     let count = 0
-    try {
-      for (const path of targets) {
-        const before = await readText(path)
-        const r = renameTagInText(before, from, to)
-        if (!r.count) continue
-        await writeTextFile(path, r.text)
-        changes.push({ path, before, after: r.text })
-        count += r.count
-      }
-    } catch (e) {
-      notify(`Couldn’t rename the tag: ${e}`)
-    }
-    await refreshFiles()
-    if (search.tag && key(search.tag) === key(from)) search.searchTag(to)
-    if (!changes.length) return
-    pushUndo({
-      label: 'Rename Tag',
-      undo: async () => {
-        let changed = 0
-        for (const c of changes) {
-          // Only put back notes nobody has edited since.
-          if ((await readText(c.path).catch(() => null)) === c.after) await writeTextFile(c.path, c.before)
-          else changed++
-        }
-        if (search.tag && key(search.tag) === key(to)) search.searchTag(from)
-        if (changed) throw `${plural(changed, 'note')} changed since and ${changed === 1 ? 'was' : 'were'} left as ${changed === 1 ? 'it is' : 'they are'}.`
+    const r = await fileEdits.rewrite(
+      'Rename Tag',
+      targets,
+      (text: string) => {
+        const renamed = renameTagInText(text, from, to)
+        count += renamed.count
+        return renamed.count ? renamed.text : null
       },
-    })
-    notify(`Renamed #${from} to #${to} (${plural(count, 'use')} in ${plural(changes.length, 'note')})${skipped ? `; ${skipped} unsaved skipped` : ''}`, true)
+      { onUndo: () => search.tag && key(search.tag) === key(to) && search.searchTag(from) },
+    )
+    if (r.error !== undefined) notify(`Couldn’t rename the tag: ${r.error}`)
+    if (search.tag && key(search.tag) === key(from)) search.searchTag(to)
+    if (!r.changes.length) return
+    notify(`Renamed #${from} to #${to} (${plural(count, 'use')} in ${plural(r.changes.length, 'note')})${skipped ? `; ${skipped} unsaved skipped` : ''}`, true)
   }
 
   function startRename(path: string) {
@@ -1359,7 +1279,7 @@
     await refreshFiles()
     if (trashed) {
       const from = trashed
-      pushUndo({
+      fileEdits.record({
         label: 'Move to Trash',
         undo: async () => {
           await putBack(from, entry.path)

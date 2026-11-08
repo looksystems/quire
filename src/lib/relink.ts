@@ -5,6 +5,7 @@
  */
 import { dirname, extname, isUnder, relative, stem } from './paths'
 import type { Mention } from './api'
+import type { LineEdit } from './ipc'
 
 const WIKI = /^(!?\[\[)([^\]|#\n]*)((?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\])$/
 const MD = /^(!?\[[^\]\n]*\]\(\s*)(<?)([^)\s>]+|[^)>]+(?=>))(>?)((?:\s+"[^"]*")?\s*\))$/
@@ -86,13 +87,6 @@ export interface LinkRef {
   /** Where it points (resolved). */
   to: string
   mention: Mention
-}
-
-export interface LineEdit {
-  path: string
-  line: number
-  old: string
-  new: string
 }
 
 /** `p` after `from` (a file or folder) moves to `to`. */
