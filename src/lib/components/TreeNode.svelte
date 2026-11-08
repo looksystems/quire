@@ -12,7 +12,7 @@
     active: string | null
     onopen: (path: string, e: MouseEvent) => void
     oncontext: (entry: Entry, e: MouseEvent) => void
-    ondragfile: (path: string, e: PointerEvent) => void
+    ondragfile: (path: string, e: PointerEvent, isDir: boolean) => void
     /** Inline rename finished: the new name, or null if cancelled. */
     onrename: (entry: Entry, name: string | null) => void
   }
@@ -67,6 +67,7 @@
   class="tree-row"
   class:active={active === entry.path}
   class:dir={entry.is_dir}
+  class:drop-target={tree.dropTarget === entry.path}
   style:padding-left="{10 + depth * 14}px"
   role="treeitem"
   aria-expanded={entry.is_dir ? open : undefined}
@@ -74,7 +75,7 @@
   title={entry.path}
   data-path={entry.path}
   onclick={(e) => (entry.is_dir ? tree.toggle(entry.path) : onopen(entry.path, e))}
-  onpointerdown={(e) => !entry.is_dir && ondragfile(entry.path, e)}
+  onpointerdown={(e) => ondragfile(entry.path, e, entry.is_dir)}
   oncontextmenu={(e) => {
     e.preventDefault()
     oncontext(entry, e)

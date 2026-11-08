@@ -11,7 +11,7 @@
   import Sidebar, { type SidebarMode } from './lib/components/Sidebar.svelte'
   import CommandPalette, { type PaletteCommand } from './lib/components/CommandPalette.svelte'
   import { SearchState } from './lib/search.svelte'
-  import { NoteIndexState, linkLabel, type Backlink } from './lib/notes.svelte'
+  import { NoteIndexState, linkLabel } from './lib/notes.svelte'
   import { settings } from './lib/settings.svelte'
   import Pane from './lib/components/Pane.svelte'
   import QuickOpen from './lib/components/QuickOpen.svelte'
@@ -52,10 +52,11 @@
     createNote,
     createFolder,
     renamePath,
+    movePath,
     trashPath,
     replaceInLines,
   } from './lib/api'
-  import { retarget } from './lib/relink'
+  import { mover, planEdits } from './lib/relink'
   import { PaneState, lastScroll, type OpenWhere } from './lib/pane.svelte'
   import {
     computeLayout,
@@ -504,16 +505,9 @@
     const wasNew = tree.renaming === entry.path && !entry.is_dir && active?.file === entry.path && active.source
     tree.renaming = null
     if (name !== null) {
-      // Links to the note (or the notes in the folder), before it moves.
-      const moving = entry.is_dir ? index.markdownFiles.filter((f) => isUnder(f, entry.path)) : [entry.path]
-      const incoming = moving.flatMap((to) => notes.backlinksFor(to).map((b) => ({ ...b, to })))
       try {
-        const to = await renamePath(entry.path, name)
-        if (to !== entry.path) {
-          moved(entry.path, to)
-          await refreshFiles()
-          await updateLinks(entry.path, to, incoming)
-        }
+        const to = await renamePath(entry.path, name, true)
+        if (to !== entry.path) await relocate(entry, to, 'Rename', () => renamePath(entry.path, name))
       } catch (e) {
         notify(String(e))
       }
@@ -521,43 +515,91 @@
     if (wasNew) view().focusEditor()
   }
 
-  /** After a rename: offer to (or, per Settings, always / never) fix links pointing at the old location. */
-  async function updateLinks(from: string, to: string, incoming: (Backlink & { to: string })[]) {
+  /** Move a note or folder into another folder (from the sidebar, or File › Move To…). */
+  async function moveEntry(entry: Entry, dir: string) {
+    const to = join(dir, entry.name)
+    if (to === entry.path || dirname(entry.path) === dir) return
+    if (dir === entry.path || isUnder(dir, entry.path)) return notify('A folder can’t be moved into itself.')
+    try {
+      await relocate(entry, to, 'Move', () => movePath(entry.path, dir))
+    } catch (e) {
+      notify(String(e))
+    }
+  }
+
+  async function chooseMoveTarget(entry: Entry) {
+    const dir = await openDialog({ directory: true, defaultPath: root ?? dirname(entry.path), title: `Move “${entryName(entry)}” To`, canCreateDirectories: true })
+    if (typeof dir === 'string') await moveEntry(entry, dir)
+  }
+
+  const entryName = (e: Entry) => (e.is_dir ? e.name : displayName(e.name))
+  const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+  /**
+   * Rename or move `entry` to `to` (by `run`), keeping links to it — and relative links
+   * inside it — working, per Settings › Editing › Update links. Asks first whenever more
+   * than one file would change.
+   */
+  async function relocate(entry: Entry, to: string, verb: 'Rename' | 'Move', run: () => Promise<string>) {
+    const from = entry.path
+    const inside = (p: string) => p === from || isUnder(p, from)
     const mode = settings.current.updateLinks
-    if (mode === 'never' || !incoming.length) return
-    const map = (p: string) => (p === from ? to : isUnder(p, from) ? to + p.slice(from.length) : p)
-    const dirty = new Set([...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!))
-    const edits: { path: string; line: number; old: string; new: string }[] = []
-    let skipped = 0
-    for (const b of incoming) {
-      const m = b.mention
-      if (m.end <= m.start) continue
-      const markup = m.text.slice(m.start, m.end)
-      const path = map(b.from)
-      const next = retarget(markup, path, map(b.to), root, (t, f) => index.resolve(t, f, root))
-      if (!next) continue
-      if (dirty.has(path)) skipped++
-      else if (!edits.some((e) => e.path === path && e.line === m.line && e.old === markup)) edits.push({ path, line: m.line, old: markup, new: next })
+    const moving = entry.is_dir ? index.files.filter(inside) : [from]
+    const links = notes.linksTouching(inside)
+    const resolve = (t: string, f: string) => index.resolve(t, f, root)
+    const dirtyOld = [...panes.values()].filter((p) => p.dirty && p.file).map((p) => p.file!)
+
+    const plan = (dest: string) => {
+      const map = mover(from, dest)
+      const dirty = new Set(dirtyOld.map(map))
+      const all = planEdits(links, from, dest, root, resolve)
+      const edits = all.filter((e) => !dirty.has(e.path))
+      return { edits, skipped: all.length - edits.length, others: new Set(edits.map((e) => e.path).filter((p) => !(p === dest || isUnder(p, dest)))) }
     }
-    if (!edits.length) {
-      if (skipped) notify(`Links in notes with unsaved changes weren’t updated`)
-      return
-    }
-    const files = new Set(edits.map((e) => e.path)).size
-    const what = `${edits.length} ${edits.length === 1 ? 'link' : 'links'} in ${files} ${files === 1 ? 'note' : 'notes'}`
-    if (mode === 'ask') {
-      const name = from.endsWith('.md') || isMarkdown(from) ? displayName(to) : basename(to)
-      const answer = await message(`${what} ${edits.length === 1 ? 'points' : 'point'} to the old name.${skipped ? ` ${skipped} more in notes with unsaved changes can’t be updated.` : ''}`, {
-        title: `Update links to “${name}”?`,
+    let { edits, skipped, others } = plan(to)
+    let update = mode !== 'never' && edits.length > 0
+
+    // More than one file affected: moving several, or links in other notes changing (or breaking).
+    if (moving.length > 1 || others.size > 0) {
+      const target = verb === 'Rename' ? `“${entry.is_dir ? basename(to) : displayName(basename(to))}”` : `“${basename(dirname(to)) || dirname(to)}”`
+      const title = verb === 'Rename' ? `Rename “${entryName(entry)}” to ${target}?` : `Move “${entryName(entry)}” to ${target}?`
+      const files = new Set(edits.map((e) => e.path)).size
+      const lines = [
+        entry.is_dir ? `The folder contains ${plural(moving.length, 'file')}.` : '',
+        edits.length
+          ? mode === 'never'
+            ? `${plural(edits.length, 'link')} in ${plural(files, 'note')} will stop working (Settings › Editing › Update links is off).`
+            : mode === 'always'
+              ? `${plural(edits.length, 'link')} in ${plural(files, 'note')} will be updated to match.`
+              : `${plural(edits.length, 'link')} in ${plural(files, 'note')} need updating to keep working.`
+          : '',
+        skipped ? `${plural(skipped, 'link')} in notes with unsaved changes can’t be updated.` : '',
+      ].filter(Boolean)
+      const choose = mode === 'ask' && edits.length > 0
+      const answer = await message(lines.join('\n\n') || 'This affects more than one file.', {
+        title,
         kind: 'info',
-        buttons: { ok: 'Update Links', cancel: 'Don’t Update' },
+        buttons: choose ? { yes: `${verb} and Update Links`, no: `${verb} Only`, cancel: 'Cancel' } : { ok: verb, cancel: 'Cancel' },
       })
-      if (answer !== 'Update Links' && answer !== 'Ok') return
+      if (answer === `${verb} Only`) update = false
+      else if (answer !== verb && answer !== `${verb} and Update Links` && answer !== 'Ok' && answer !== 'Yes') return
+    }
+
+    const real = await run()
+    if (real === from) return
+    if (real !== to) ({ edits, skipped, others } = plan(real))
+    moved(from, real)
+    if (root && isUnder(real, root)) await tree.reveal(real)
+    await refreshFiles()
+    if (!update || !edits.length) {
+      if (skipped && mode !== 'never') notify('Links in notes with unsaved changes weren’t updated')
+      return
     }
     try {
       await replaceInLines(edits)
       await refreshFiles()
-      notify(`Updated ${what}${skipped ? ` (${skipped} skipped: unsaved changes)` : ''}`)
+      const files = new Set(edits.map((e) => e.path)).size
+      notify(`Updated ${plural(edits.length, 'link')} in ${plural(files, 'note')}${skipped ? ` (${skipped} skipped: unsaved changes)` : ''}`)
     } catch (e) {
       notify(`Couldn’t update links: ${e}`)
     }
@@ -572,6 +614,22 @@
 
   async function trashEntry(entry: Entry) {
     const hit = (p: string | null) => !!p && (p === entry.path || isUnder(p, entry.path))
+    const files = entry.is_dir ? index.files.filter(hit) : [entry.path]
+    const linking = new Set(notes.linksTouching(hit).filter((l) => hit(l.to) && !hit(l.from)).map((l) => l.from))
+    const unsaved = [...new Set([...panes.values()].filter((p) => p.dirty && hit(p.file)).map((p) => p.file!))]
+    if (files.length > 1 || linking.size || unsaved.length) {
+      const lines = [
+        entry.is_dir && files.length ? `The folder contains ${plural(files.length, 'file')}.` : '',
+        linking.size ? `${plural(linking.size, 'other note')} ${linking.size === 1 ? 'links' : 'link'} to ${entry.is_dir ? 'notes in it' : 'it'}; those links will show as missing.` : '',
+        unsaved.length ? `Unsaved changes to ${unsaved.length === 1 ? `“${displayName(basename(unsaved[0]))}”` : plural(unsaved.length, 'note')} will be lost.` : '',
+      ].filter(Boolean)
+      const answer = await message(lines.join('\n\n'), {
+        title: `Move “${entryName(entry)}” to the Trash?`,
+        kind: 'warning',
+        buttons: { ok: 'Move to Trash', cancel: 'Cancel' },
+      })
+      if (answer !== 'Move to Trash' && answer !== 'Ok') return
+    }
     try {
       await trashPath(entry.path)
     } catch (e) {
@@ -580,7 +638,7 @@
     for (const id of order) if (hit(panes.get(id)?.file ?? null)) views[id]?.clear()
     tree.made.delete(entry.path)
     await refreshFiles()
-    notify(`Moved “${entry.is_dir ? entry.name : displayName(entry.name)}” to the Trash`)
+    notify(`Moved “${entryName(entry)}” to the Trash`)
   }
 
   async function rootContext() {
@@ -608,6 +666,7 @@
         : [{ id: 'new', text: 'New Note', action: () => newNote(dirname(entry.path)) }]),
       sep,
       { id: 'rename', text: 'Rename…', action: () => startRename(entry.path) },
+      { id: 'move', text: 'Move To…', action: () => chooseMoveTarget(entry) },
       { id: 'trash', text: 'Move to Trash', action: () => trashEntry(entry) },
     ]
     const items = entry.is_dir
@@ -682,6 +741,9 @@
         return newFolder()
       case 'rename_note':
         if (active.file) startRename(active.file)
+        return
+      case 'move_note':
+        if (active.file) await chooseMoveTarget({ name: basename(active.file), path: active.file, is_dir: false })
         return
       case 'trash_note':
         if (active.file) await trashEntry({ name: basename(active.file), path: active.file, is_dir: false })
@@ -794,7 +856,7 @@
     'new_tab', 'open_file', 'open_folder', 'quick_open', 'reveal', 'open_external', 'find', 'find_next', 'find_prev',
     'find_in_files', 'split_right', 'split_down', 'focus_next_pane', 'focus_prev_pane', 'close', 'toggle_sidebar',
     'show_files', 'show_outline', 'zoom_in', 'zoom_out', 'zoom_reset', 'toggle_width', 'toggle_hidden', 'reload',
-    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'trash_note', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
+    'back', 'forward', 'toggle_source', 'save', 'new_note', 'new_folder', 'rename_note', 'move_note', 'trash_note', 'toggle_graph', 'print', 'export_pdf', 'export_html', 'copy_rich', 'copy_markdown',
   ])
 
   function paletteCommands(): PaletteCommand[] {
@@ -817,6 +879,7 @@
       c('File', 'new_note', 'New Note', '⌥⌘N'),
       c('File', 'new_folder', 'New Folder'),
       c('File', 'rename_note', 'Rename Note…'),
+      c('File', 'move_note', 'Move Note To…'),
       c('File', 'trash_note', 'Move Note to Trash'),
       c('File', 'print', 'Print…', '⌥⌘P'),
       c('File', 'export_pdf', 'Export as PDF…'),
@@ -883,7 +946,7 @@
   type Side = 'left' | 'right' | 'top' | 'bottom' | 'center'
   type DropZone = { pane: string; side: Side; rect: { left: number; top: number; width: number; height: number } }
   let panesEl: HTMLDivElement
-  let fileDrag = $state<{ path: string; x: number; y: number; zone: DropZone | null } | null>(null)
+  let fileDrag = $state<{ path: string; x: number; y: number; zone: DropZone | null; folder: string | null } | null>(null)
 
   const SIDE_LABEL: Record<Side, string> = {
     center: 'Open here',
@@ -914,24 +977,53 @@
     return null
   }
 
-  function startFileDrag(path: string, e: PointerEvent) {
-    if (e.button !== 0 || isEmpty) return
+  /** The folder a sidebar item dragged to (x, y) would move into, if it can go there. */
+  function folderAt(x: number, y: number, path: string): string | null {
+    if (!root || !(root === path || isUnder(path, root))) return null
+    const el = document.elementFromPoint(x, y)
+    if (!el?.closest('.sidebar .tree')) return null
+    const row = el.closest<HTMLElement>('.tree-row')
+    let dir: string | null = null
+    if (!row) dir = root
+    else if (row.dataset.path) dir = row.classList.contains('dir') ? row.dataset.path : dirname(row.dataset.path)
+    if (!dir || dir === dirname(path) || dir === path || isUnder(dir, path)) return null
+    return dir
+  }
+
+  /**
+   * Drag a sidebar item: a note onto a pane opens it there; a note or folder onto
+   * a folder in the tree moves it (hovering a closed folder opens it).
+   */
+  function startFileDrag(path: string, e: PointerEvent, isDir = false) {
+    if (e.button !== 0 || (isEmpty && !root)) return
     const sx = e.clientX
     const sy = e.clientY
     let started = false
+    let spring = 0
+    let springDir: string | null = null
     const move = (ev: PointerEvent) => {
       if (!started) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return
         started = true
         document.body.classList.add('file-dragging')
       }
-      fileDrag = { path, x: ev.clientX, y: ev.clientY, zone: zoneAt(ev.clientX, ev.clientY) }
+      const folder = folderAt(ev.clientX, ev.clientY, path)
+      tree.dropTarget = folder
+      if (folder !== springDir) {
+        clearTimeout(spring)
+        springDir = folder
+        if (folder && folder !== root && !tree.expanded.has(folder)) spring = window.setTimeout(() => tree.expanded.has(folder) || tree.toggle(folder), 700)
+      }
+      const zone = folder || isDir ? null : zoneAt(ev.clientX, ev.clientY)
+      fileDrag = { path, x: ev.clientX, y: ev.clientY, zone, folder }
     }
     const end = (drop: boolean) => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('keydown', key, true)
       document.body.classList.remove('file-dragging')
+      clearTimeout(spring)
+      tree.dropTarget = null
       if (!started) return
       // Swallow the click that may follow the drag (e.g. released over the same row).
       const stop = (ev: Event) => {
@@ -941,8 +1033,11 @@
       window.addEventListener('click', stop, { capture: true, once: true })
       setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 0)
       const zone = fileDrag?.zone
+      const folder = fileDrag?.folder
       fileDrag = null
-      if (drop && zone) void dropFile(path, zone)
+      if (!drop) return
+      if (folder) void moveEntry({ name: basename(path), path, is_dir: isDir }, folder)
+      else if (zone) void dropFile(path, zone)
     }
     const up = () => end(true)
     const key = (ev: KeyboardEvent) => {
@@ -1282,7 +1377,9 @@
   {/if}
 
   {#if fileDrag}
-    <div class="drag-ghost" style:left="{fileDrag.x}px" style:top="{fileDrag.y}px">{displayName(fileDrag.path)}</div>
+    <div class="drag-ghost" style:left="{fileDrag.x}px" style:top="{fileDrag.y}px">
+      {isMarkdown(fileDrag.path) ? displayName(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest">→ {fileDrag.folder === root ? basename(root) : basename(fileDrag.folder)}</span>{/if}
+    </div>
   {/if}
 
   {#if dragging}

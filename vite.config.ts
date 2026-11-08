@@ -50,11 +50,13 @@ function devFs(): Plugin {
       fs.mkdirSync(p)
       return p
     },
-    rename_path: ({ path: p, name }) => {
+    rename_path: ({ path: p, name, dryRun }) => {
       if (!name.trim() || /[/:]/.test(name)) throw 'Invalid name'
       const ext = path.extname(p)
-      const to = path.join(path.dirname(p), fs.statSync(p).isFile() && !path.extname(name) ? name.trim() + ext : name.trim())
+      const same = path.extname(name).toLowerCase() === ext.toLowerCase() || (MD.test(p) && MD.test(name))
+      const to = path.join(path.dirname(p), fs.statSync(p).isFile() && ext && !same ? name.trim() + ext : name.trim())
       if (to !== p && fs.existsSync(to) && to.toLowerCase() !== p.toLowerCase()) throw `“${path.basename(to)}” already exists.`
+      if (dryRun) return to
       fs.renameSync(p, to)
       return to
     },
@@ -68,6 +70,13 @@ function devFs(): Plugin {
       const p = uniqueIn(dir, path.basename(src))
       fs.copyFileSync(src, p)
       return p
+    },
+    move_path: ({ path: p, dir }) => {
+      const to = path.join(dir, path.basename(p))
+      if ((dir + '/').startsWith(p + '/')) throw 'A folder can’t be moved into itself.'
+      if (to !== p && fs.existsSync(to)) throw `“${path.basename(p)}” already exists.`
+      fs.renameSync(p, to)
+      return to
     },
     replace_in_lines: ({ edits }) => {
       const changed = new Set<string>()

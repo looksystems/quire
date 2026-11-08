@@ -51,16 +51,21 @@ pub fn create_folder(dir: String) -> Result<String, String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Rename a file or folder in place. A note keeps its extension if the new name has none.
+/// Rename a file or folder in place, returning the new path (`dry_run`: only work it out).
+/// A file keeps its extension unless the new name already ends with it ("v1.2" → "v1.2.md").
 #[tauri::command]
-pub fn rename_path(path: String, name: String) -> Result<String, String> {
+pub fn rename_path(path: String, name: String, dry_run: Option<bool>) -> Result<String, String> {
     let from = Path::new(&path);
     let name = check_name(&name)?;
     let parent = from.parent().ok_or("Can’t rename this item.")?;
     let mut file = name.to_string();
-    if from.is_file() && Path::new(name).extension().is_none() {
-        if let Some(ext) = from.extension() {
-            file = format!("{name}.{}", ext.to_string_lossy());
+    if from.is_file() {
+        if let Some(ext) = from.extension().map(|e| e.to_string_lossy().to_lowercase()) {
+            let new_ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase());
+            let both_md = crate::fs::is_markdown(from) && crate::fs::is_markdown(Path::new(name));
+            if new_ext.as_deref() != Some(ext.as_str()) && !both_md {
+                file = format!("{name}.{}", from.extension().unwrap().to_string_lossy());
+            }
         }
     }
     let to = parent.join(&file);
@@ -74,7 +79,35 @@ pub fn rename_path(path: String, name: String) -> Result<String, String> {
     if to.exists() && !same_file {
         return Err(format!("“{file}” already exists."));
     }
+    if dry_run == Some(true) {
+        return Ok(to.to_string_lossy().into_owned());
+    }
     std::fs::rename(from, &to).map_err(|e| e.to_string())?;
+    Ok(to.to_string_lossy().into_owned())
+}
+
+/// Move a file or folder into another folder, keeping its name. Returns the new path.
+#[tauri::command]
+pub fn move_path(path: String, dir: String) -> Result<String, String> {
+    let from = Path::new(&path);
+    let dir = Path::new(&dir);
+    let name = from.file_name().ok_or("Can’t move this item.")?;
+    if !dir.is_dir() {
+        return Err(format!("“{}” isn’t a folder.", dir.display()));
+    }
+    if dir.starts_with(from) {
+        return Err("A folder can’t be moved into itself.".into());
+    }
+    let to = dir.join(name);
+    if to == from {
+        return Ok(path);
+    }
+    if to.exists() {
+        return Err(format!("“{}” already exists in “{}”.", name.to_string_lossy(), dir.file_name().unwrap_or_default().to_string_lossy()));
+    }
+    std::fs::rename(from, &to).map_err(|e| {
+        if e.raw_os_error() == Some(18) { "Can’t move between disks — use Finder for that.".to_string() } else { e.to_string() }
+    })?;
     Ok(to.to_string_lossy().into_owned())
 }
 
@@ -179,11 +212,14 @@ mod tests {
         let a = create_note(d.clone(), None).unwrap();
         let b = create_note(d.clone(), None).unwrap();
         assert!(a.ends_with("/Untitled.md") && b.ends_with("/Untitled 2.md"));
-        let r = rename_path(b.clone(), "Ideas".into()).unwrap();
+        let r = rename_path(b.clone(), "Ideas".into(), None).unwrap();
         assert!(r.ends_with("/Ideas.md"));
-        assert!(rename_path(r.clone(), "Untitled".into()).is_err());
-        assert!(rename_path(r.clone(), "a/b".into()).is_err());
-        let case = rename_path(r, "ideas".into()).unwrap();
+        assert!(rename_path(r.clone(), "Untitled".into(), None).is_err());
+        assert!(rename_path(r.clone(), "a/b".into(), None).is_err());
+        let dot = rename_path(r.clone(), "v1.2".into(), Some(true)).unwrap();
+        assert!(dot.ends_with("/v1.2.md") && std::path::Path::new(&r).exists(), "dry run doesn't rename");
+        assert!(rename_path(r.clone(), "Notes.markdown".into(), Some(true)).unwrap().ends_with("/Notes.markdown"));
+        let case = rename_path(r, "ideas".into(), None).unwrap();
         assert!(case.ends_with("/ideas.md"));
         assert!(create_note(d.clone(), Some("ideas".into())).is_err());
         let f = create_folder(d.clone()).unwrap();
@@ -218,6 +254,23 @@ mod tests {
         assert!(c.ends_with("/shot 3.png"));
         let h = save_attachment(d.clone(), "../.x/y:z.gif".into(), "aGk=".into()).unwrap();
         assert!(h.starts_with(&d) && h.ends_with("y-z.gif"), "{h}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn moves_into_folders() {
+        let dir = std::env::temp_dir().join(format!("quire-move-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("a/inner")).unwrap();
+        std::fs::create_dir_all(dir.join("b")).unwrap();
+        std::fs::write(dir.join("n.md"), "x").unwrap();
+        std::fs::write(dir.join("b/n.md"), "y").unwrap();
+        let p = |s: &str| dir.join(s).to_string_lossy().to_string();
+        assert!(move_path(p("n.md"), p("b")).is_err(), "name taken");
+        let m = move_path(p("n.md"), p("a")).unwrap();
+        assert!(m.ends_with("/a/n.md"));
+        assert!(move_path(p("a"), p("a/inner")).is_err(), "into itself");
+        let f = move_path(p("a"), p("b")).unwrap();
+        assert!(f.ends_with("/b/a") && dir.join("b/a/n.md").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

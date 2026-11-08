@@ -1107,6 +1107,18 @@ body.resizing-v {
   white-space: nowrap;
   transform: translate(12px, 10px);
 }
+.drag-ghost .drag-dest {
+  margin-left: 6px;
+  color: var(--fg-muted);
+}
+.tree-row.drop-target {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.tree.drop-root {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  border-radius: 6px;
+}
 .drop-zone {
   position: absolute;
   z-index: 30;

@@ -46,6 +46,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .item(&item(app, "save", "Save", Some("CmdOrCtrl+S"))?)
         .item(&item(app, "rename_note", "Rename…", None)?)
+        .item(&item(app, "move_note", "Move To…", None)?)
         .item(&item(app, "trash_note", "Move to Trash", None)?)
         .separator()
         .item(&item(app, "export_pdf", "Export as PDF…", None)?)

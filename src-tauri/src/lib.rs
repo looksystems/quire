@@ -355,6 +355,7 @@ pub fn run() {
             fileops::create_note,
             fileops::create_folder,
             fileops::rename_path,
+            fileops::move_path,
             fileops::trash_path,
             fileops::replace_in_lines,
             fileops::save_attachment,

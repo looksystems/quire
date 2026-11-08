@@ -83,6 +83,17 @@ export class NoteIndexState {
     return path ? (this.#backlinks.get(path) ?? []) : []
   }
 
+  /** Every resolved link into or out of the files `inside` matches (for moving them). */
+  linksTouching(inside: (path: string) => boolean): (Backlink & { to: string })[] {
+    void this.version
+    const out: (Backlink & { to: string })[] = []
+    for (const [to, list] of this.#backlinks) {
+      const into = inside(to)
+      for (const b of list) if (into || inside(b.from)) out.push({ ...b, to })
+    }
+    return out
+  }
+
   /** Everything the graph view draws. */
   graph(): GraphData {
     void this.version

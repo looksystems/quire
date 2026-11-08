@@ -143,7 +143,7 @@
         {/each}
       </div>
     </div>
-    <p class="hint">When you rename or move a note, links to it in other notes can be changed to the new name.</p>
+    <p class="hint">When you rename or move a note or folder, links to it in other notes (and relative links inside it) can be changed to match. Quire always asks before changing more than one file.</p>
   </section>
 
   <section>

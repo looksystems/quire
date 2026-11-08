@@ -4,6 +4,7 @@
  * `[text](../dir/Name.md#x)` stays a relative (or root-absolute) Markdown link.
  */
 import { dirname, extname, isUnder, relative, stem } from './paths'
+import type { Mention } from './api'
 
 const WIKI = /^(!?\[\[)([^\]|#\n]*)((?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\])$/
 const MD = /^(!?\[[^\]\n]*\]\(\s*)(<?)([^)\s>]+|[^)>]+(?=>))(>?)((?:\s+"[^"]*")?\s*\))$/
@@ -75,4 +76,58 @@ function safeDecode(s: string): string {
   } catch {
     return s
   }
+}
+
+export interface LinkRef {
+  /** The note the link is in. */
+  from: string
+  /** Where it points (resolved). */
+  to: string
+  mention: Mention
+}
+
+export interface LineEdit {
+  path: string
+  line: number
+  old: string
+  new: string
+}
+
+/** `p` after `from` (a file or folder) moves to `to`. */
+export function mover(from: string, to: string) {
+  return (p: string) => (p === from ? to : isUnder(p, from) ? to + p.slice(from.length) : p)
+}
+
+/**
+ * The edits that keep links working once `from` has moved to `to`: links pointing
+ * into it, and relative links inside it pointing out. Edits name the notes' new paths.
+ */
+export function planEdits(
+  links: LinkRef[],
+  from: string,
+  to: string,
+  root: string | null,
+  resolve?: (target: string, from: string) => string | null,
+): LineEdit[] {
+  const map = mover(from, to)
+  // The index still has the old paths: resolve there, then follow the move.
+  const after = resolve && ((t: string, f: string) => {
+    const r = resolve(t, f)
+    return r && map(r)
+  })
+  const edits: LineEdit[] = []
+  const seen = new Set<string>()
+  for (const l of links) {
+    const m = l.mention
+    if (m.end <= m.start) continue
+    const markup = m.text.slice(m.start, m.end)
+    const path = map(l.from)
+    const next = retarget(markup, path, map(l.to), root, after)
+    if (!next) continue
+    const key = `${path}\n${m.line}\n${markup}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    edits.push({ path, line: m.line, old: markup, new: next })
+  }
+  return edits
 }

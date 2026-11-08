@@ -31,7 +31,7 @@
     tags: TagCount[]
     onsearchopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
     /** Pointer down on a file row: may become a drag onto a pane. */
-    ondragfile: (path: string, e: PointerEvent) => void
+    ondragfile: (path: string, e: PointerEvent, isDir: boolean) => void
     onrename: (entry: Entry, name: string | null) => void
     /** New note in the folder's top level. */
     onnewnote: () => void
@@ -118,6 +118,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="tree"
+        class:drop-root={!!tree.root && tree.dropTarget === tree.root}
         role="tree"
         tabindex="-1"
         oncontextmenu={(e) => {
@@ -129,7 +130,7 @@
         {#if filter.trim()}
           {#each filtered as f (f)}
             <button class="tree-row flat" class:active={activeFile === f} onclick={(e) => onopen(f, e)} title={f}
-              onpointerdown={(e) => ondragfile(f, e)}
+              onpointerdown={(e) => ondragfile(f, e, false)}
               oncontextmenu={(e) => { e.preventDefault(); oncontext({ name: basename(f), path: f, is_dir: false }, e) }}>
               <span class="name">{displayName(f)}</span>
               <span class="hint">{relative(tree.root, f).split('/').slice(0, -1).join('/')}</span>

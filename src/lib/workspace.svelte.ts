@@ -100,6 +100,8 @@ export class TreeState {
   showHidden = $state(false)
   /** The row being renamed inline. */
   renaming = $state<string | null>(null)
+  /** Folder a sidebar drag would move into (highlighted). */
+  dropTarget = $state<string | null>(null)
   /** Folders made here (shown even before they hold any notes). */
   made = new SvelteSet<string>()
 
