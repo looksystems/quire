@@ -434,6 +434,19 @@ When('I copy the folder {string} as context', async ({ world }, rel: string) => 
   await world.files('copyContext', { folder: world.abs(rel) })
 })
 
+When('I choose {string} from the Copy button', async ({ world }, text: string) => {
+  await world.page.locator('.pane.active .toolbar [aria-label="Copy note"]').click()
+  await expect.poll(() => world.page.evaluate(() => !!(window as any).__lastCopyMenu)).toBe(true)
+  const ok = await world.page.evaluate((text) => {
+    const item = (window as any).__lastCopyMenu.find((i: { text?: string }) => i.text === text)
+    if (!item || item.enabled === false) return false
+    item.action()
+    return true
+  }, text)
+  expect(ok, `"${text}" in the Copy menu`).toBe(true)
+  await world.settle()
+})
+
 Then('the first document is {string}', async ({ world }, source: string) => {
   await expect.poll(async () => /<document index="1">\n<source>([^<]*)<\/source>/.exec(await world.clipboard())?.[1]).toBe(source)
 })

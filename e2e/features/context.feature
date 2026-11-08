@@ -16,6 +16,15 @@ Feature: Copying notes as context for an AI chat
     And the clipboard contains "type: Metric"
     And the message says "Copied 2 notes as context (about"
 
+  Scenario: The pane's Copy button
+    Given I open "metrics/churn-rate.md"
+    When I choose "Copy Note and Linked Notes as Context" from the Copy button
+    Then the clipboard holds 2 documents
+    When I choose "Copy as Markdown" from the Copy button
+    Then the clipboard contains "type: Metric"
+    And the clipboard doesn't contain "<documents>"
+    And the message says "Copied note as Markdown"
+
   Scenario: The whole bundle, its index.md first
     Given I open "metrics/churn-rate.md"
     When I choose "Copy Bundle as Context"

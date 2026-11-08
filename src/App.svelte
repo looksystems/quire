@@ -2152,6 +2152,10 @@
               void split(dir)
             }}
             onclose={() => void closePane(id)}
+            oncopy={(what) => {
+              activeId = id
+              void command({ markdown: 'copy_markdown', rich: 'copy_rich', context: 'copy_context_note', related: 'copy_context_related' }[what])
+            }}
           />
         </div>
       {/each}

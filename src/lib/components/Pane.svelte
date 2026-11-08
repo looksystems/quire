@@ -18,7 +18,7 @@
   import { settings } from '../settings.svelte'
   import { renderMarkdown, type RenderEnv } from '../markdown/render'
   import type { FileIndexState } from '../workspace.svelte'
-  import { lastScroll, type OpenWhere, type PaneState } from '../pane.svelte'
+  import { lastScroll, type CopyWhat, type OpenWhere, type PaneState } from '../pane.svelte'
   import { basename, displayName, dirname, extname, isImage, isMarkdown, isUnder, join, relative, stem } from '../paths'
 
   interface Props {
@@ -52,9 +52,11 @@
     onloaded: (path: string) => void
     onsplit: (dir: 'right' | 'down') => void
     onclose: () => void
+    /** Copy this pane's note: as Markdown, rich text, or as context for an AI chat. */
+    oncopy?: (what: CopyWhat) => void
   }
 
-  let { pane, root, index, zoom, readable, active, multiple, leading, trailing, status, backlinks = [], notes, onbacklink, onedit, onheadingrename, ontag, onfocus, onopen, onloaded, onsplit, onclose }: Props =
+  let { pane, root, index, zoom, readable, active, multiple, leading, trailing, status, backlinks = [], notes, onbacklink, onedit, onheadingrename, ontag, onfocus, onopen, onloaded, onsplit, onclose, oncopy }: Props =
     $props()
 
   let viewer: Viewer
@@ -668,6 +670,26 @@
     await openTarget(t, mods?.newTab ? 'tab' : mods?.split ? 'right' : 'here')
   }
 
+  /** The toolbar's Copy button: a menu of ways to copy the note. */
+  async function copyMenu() {
+    const path = pane.file
+    if (!path) return
+    onfocus()
+    const sep = { item: 'Separator' as const }
+    const items = [
+      { id: 'markdown', text: 'Copy as Markdown', action: () => oncopy?.('markdown') },
+      { id: 'rich', text: 'Copy as Rich Text', enabled: !pane.source, action: () => oncopy?.('rich') },
+      { id: 'path', text: 'Copy Path', action: () => navigator.clipboard.writeText(path) },
+      sep,
+      { id: 'context', text: 'Copy Note and Linked Notes as Context', action: () => oncopy?.('context') },
+      { id: 'related', text: 'Copy Note and Related Notes as Context', action: () => oncopy?.('related') },
+    ]
+    // Menu.new() replaces each `action` with an IPC channel in place, so keep a copy for dev tooling.
+    if (import.meta.env.DEV) (window as unknown as { __lastCopyMenu: typeof items }).__lastCopyMenu = items.map((i) => ({ ...i }))
+    const menu = await Menu.new({ items })
+    await menu.popup()
+  }
+
   /** Native context menu for a right-clicked link. */
   async function linkMenu(a: LinkAction) {
     const t = resolveLink(a)
@@ -860,6 +882,11 @@
       >
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
       </button>
+      {#if oncopy}
+        <button class="icon-btn" title="Copy note…" aria-label="Copy note" aria-haspopup="menu" onclick={() => void copyMenu()}>
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5.25" y="5.25" width="8" height="8.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M10.75 3.6V3.4a1.6 1.6 0 0 0-1.6-1.6H4.4a1.6 1.6 0 0 0-1.6 1.6v5.3a1.6 1.6 0 0 0 1.6 1.6h.35" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
+        </button>
+      {/if}
     {/if}
     <button class="icon-btn pane-action" title="Split right (⌘D)" aria-label="Split right" onclick={() => onsplit('right')}>
       <svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M8 3v10" stroke="currentColor" stroke-width="1.3" /></svg>

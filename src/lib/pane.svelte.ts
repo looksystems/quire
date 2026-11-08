@@ -36,3 +36,5 @@ export class PaneState {
 export const lastScroll = new Map<string, number>()
 
 export type OpenWhere = 'here' | 'tab' | 'window' | 'right' | 'down'
+/** What a pane's Copy button copies. */
+export type CopyWhat = 'markdown' | 'rich' | 'context' | 'related'

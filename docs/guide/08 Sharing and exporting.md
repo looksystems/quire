@@ -13,6 +13,7 @@
 
 - **Edit › Copy Note as Rich Text (⌥⇧⌘C)** pastes into Mail, Pages, Docs and the like with its formatting (math as TeX, diagrams as images).
 - **Edit › Copy Note as Markdown** copies the note's source.
+- **The Copy button** in a note's toolbar offers these, Copy Path and the two context copies below, for that pane's note.
 
 ## Copying notes as context for an AI chat
 
