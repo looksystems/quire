@@ -33,6 +33,8 @@ mockIPC(
       case 'rename_path':
       case 'trash_path':
       case 'replace_in_lines':
+      case 'save_attachment':
+      case 'import_attachment':
       case 'resolve_path':
       case 'path_kind':
         return devfs(cmd, payload)
@@ -165,4 +167,7 @@ internals.convertFileSrc = (p: string) => '/@fs' + encodeURI(p)
   menu: (id: string) => emit('menu', id),
   fileChanged: (path: string) => emit('fs:file-changed', path),
   treeChanged: () => emit('fs:tree-changed'),
+  /** A Finder drag at window point (x, y): type is 'enter' | 'over' | 'drop' | 'leave'. */
+  drag: (type: string, paths: string[], x: number, y: number) =>
+    emit(`tauri://drag-${type}`, { paths, position: { x: x * devicePixelRatio, y: y * devicePixelRatio } }),
 }

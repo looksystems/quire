@@ -5,7 +5,9 @@
   import { message } from '@tauri-apps/plugin-dialog'
   import Viewer, { type LinkAction } from './Viewer.svelte'
   import { convertFileSrc } from '@tauri-apps/api/core'
-  import { fileModified, openLocal, pathKind, quickLookFile, readText, writeTextFile } from '../api'
+  import { fileModified, importAttachment, openLocal, pathKind, quickLookFile, readText, saveAttachment, writeTextFile } from '../api'
+  import type { CompletionData } from '../editing'
+  import { encodeDest, relPath } from '../relink'
   import SourceEditor from './SourceEditor.svelte'
   import QuickLook, { type QuickLookTarget } from './QuickLook.svelte'
   import type { Backlink, NoteIndexState } from '../notes.svelte'
@@ -15,7 +17,7 @@
   import { renderMarkdown, type RenderEnv } from '../markdown/render'
   import type { FileIndexState } from '../workspace.svelte'
   import { lastScroll, type OpenWhere, type PaneState } from '../pane.svelte'
-  import { basename, displayName, dirname, extname, isImage, isMarkdown, join, relative } from '../paths'
+  import { basename, displayName, dirname, extname, isImage, isMarkdown, isUnder, join, relative, stem } from '../paths'
 
   interface Props {
     pane: PaneState
@@ -50,6 +52,7 @@
 
   let viewer: Viewer
   let editor: SourceEditor | undefined = $state()
+  let editorHost: HTMLDivElement | undefined = $state()
 
   const crumbs = $derived(pane.file ? relative(root, pane.file).split('/') : [])
 
@@ -237,6 +240,92 @@
   let saving = $state(false)
   let saveTimer = 0
   const SAVE_DELAY = 500
+
+  // ---------- completion and attachments ----------
+
+  const completion: CompletionData = {
+    files: () => index.files,
+    tags: () => notes?.tagCounts() ?? [],
+    docPath: () => pane.file,
+    root: () => root,
+    resolve: (t) => (pane.file ? index.resolve(t, pane.file, root) : null),
+    read: readText,
+  }
+
+  /** Markdown linking the current note to `path` (an image is embedded). */
+  function linkTo(path: string, alt = stem(path)): string {
+    const dest = encodeDest(relPath(dirname(pane.file!), path))
+    return isImage(path) ? `![${alt}](${dest})` : `[${alt}](${dest})`
+  }
+
+  function stamp() {
+    const d = new Date()
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+  }
+
+  function base64(buf: ArrayBuffer): string {
+    const bytes = new Uint8Array(buf)
+    let bin = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    return btoa(bin)
+  }
+
+  /** Pasted or dropped file data: saved next to the note. */
+  async function saveFiles(files: File[]): Promise<string | null> {
+    if (!pane.file) return null
+    const dir = dirname(pane.file)
+    const out: string[] = []
+    try {
+      for (const f of files) {
+        // Screenshots and copied images arrive as "image.png": give them a findable name.
+        const generic = !f.name || /^image\.\w+$/i.test(f.name)
+        const ext = f.name.includes('.') ? f.name.split('.').pop()! : (f.type.split('/')[1] ?? 'png').replace('jpeg', 'jpg')
+        const name = generic ? `Pasted image ${stamp()}.${ext}` : f.name
+        const path = await saveAttachment(dir, name, base64(await f.arrayBuffer()))
+        out.push(linkTo(path, generic ? '' : stem(path)))
+      }
+    } catch (e) {
+      pane.error = `Couldn’t save the file: ${e}`
+    }
+    return out.length ? out.join('\n') : null
+  }
+
+  /** Is a window point over this pane's editor? */
+  function overEditor(x: number, y: number): boolean {
+    if (!editor || !pane.source || pane.graph || !pane.file) return false
+    const el = document.elementFromPoint(x, y)
+    return !!el && !!editorHost?.contains(el)
+  }
+
+  /** A Finder drag is over the window: true (and show the drop point) if it's over the editor. */
+  export function dragOver(x: number, y: number): boolean {
+    if (!overEditor(x, y)) return false
+    editor!.dropHint(x, y)
+    return true
+  }
+
+  /**
+   * Files dropped from Finder onto the editor: link to them (copying files from
+   * outside the folder next to the note first). False if not over the editor.
+   */
+  export async function dropPaths(paths: string[], x: number, y: number): Promise<boolean> {
+    if (!overEditor(x, y)) return false
+    const at = editor!.posAt(x, y) ?? undefined
+    const dir = dirname(pane.file!)
+    const out: string[] = []
+    try {
+      for (const p of paths) {
+        if ((await pathKind(p)) !== 'file') continue
+        const inside = root ? isUnder(p, root) : dirname(p) === dir
+        out.push(linkTo(inside ? p : await importAttachment(p, dir)))
+      }
+    } catch (e) {
+      pane.error = `Couldn’t add the file: ${e}`
+    }
+    if (out.length) editor!.insert(out.join('\n'), at)
+    return true
+  }
 
   function startEditing(text: string) {
     savedText = latestText = text
@@ -664,7 +753,7 @@
   {/if}
 
   {#if editorText !== null && pane.file}
-    <div class="doc-area" class:hidden={!pane.source || pane.graph}>
+    <div class="doc-area" class:hidden={!pane.source || pane.graph} bind:this={editorHost}>
       {#key editorKey}
         <SourceEditor
           bind:this={editor}
@@ -674,6 +763,8 @@
           onchange={edited}
           onsave={() => void flushSave()}
           onprogress={(p) => (progress = p)}
+          complete={completion}
+          onfiles={saveFiles}
         />
       {/key}
     </div>

@@ -5,6 +5,14 @@ import path from 'node:path'
 
 const MD = /\.(md|markdown|mdown|mkdn?|mdx|mdwn)$/i
 
+function uniqueIn(dir: string, name: string): string {
+  const ext = path.extname(name)
+  const base = path.basename(name, ext)
+  let p = ''
+  for (let n = 1; !p || fs.existsSync(p); n++) p = path.join(dir, n === 1 ? name : `${base} ${n}${ext}`)
+  return p
+}
+
 /**
  * Dev-only: a tiny filesystem API so the UI can be exercised in a normal
  * browser (see src/dev/tauri-mock.ts). Never part of the production build.
@@ -51,6 +59,16 @@ function devFs(): Plugin {
       return to
     },
     trash_path: ({ path: p }) => (fs.rmSync(p, { recursive: true }), null),
+    save_attachment: ({ dir, name, data }) => {
+      const p = uniqueIn(dir, name)
+      fs.writeFileSync(p, Buffer.from(data, 'base64'))
+      return p
+    },
+    import_attachment: ({ src, dir }) => {
+      const p = uniqueIn(dir, path.basename(src))
+      fs.copyFileSync(src, p)
+      return p
+    },
     replace_in_lines: ({ edits }) => {
       const changed = new Set<string>()
       for (const e of edits) {

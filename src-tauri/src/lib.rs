@@ -357,6 +357,8 @@ pub fn run() {
             fileops::rename_path,
             fileops::trash_path,
             fileops::replace_in_lines,
+            fileops::save_attachment,
+            fileops::import_attachment,
             settings::get_settings,
             settings::set_setting,
             settings::open_settings,

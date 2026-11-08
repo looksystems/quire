@@ -57,11 +57,16 @@ export function retarget(
     if (old.startsWith('./') && !path.startsWith('.')) path = './' + path
     if (!extname(safeDecode(old))) path = path.replace(/\.(md|markdown)$/i, '')
     // Unbracketed destinations can't contain spaces; keep the encoding style it had.
-    if (!angled) path = path.replace(/[%\s()#?<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
+    if (!angled) path = encodeDest(path)
     const next = path + anchor
     return next === raw ? null : m[1] + m[2] + next + m[4] + m[5]
   }
   return null
+}
+
+/** Escape what can't appear in an unbracketed link destination. */
+export function encodeDest(path: string): string {
+  return path.replace(/[%\s()#?<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
 }
 
 function safeDecode(s: string): string {

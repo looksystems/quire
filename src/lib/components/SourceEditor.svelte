@@ -7,7 +7,8 @@
   import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
   import { languages } from '@codemirror/language-data'
   import { findNext as cmFindNext, findPrevious, highlightSelectionMatches, openSearchPanel, closeSearchPanel, searchPanelOpen, search, searchKeymap } from '@codemirror/search'
-  import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
+  import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
+  import { insertLink, tagSource, toggleMark, wikilinkSource, type CompletionData } from '../editing'
   import { tags as t } from '@lezer/highlight'
 
   interface Props {
@@ -19,8 +20,12 @@
     onsave: () => void
     /** Scroll position changed (0..1). */
     onprogress?: (p: number) => void
+    /** Notes, headings and tags for completion. */
+    complete?: CompletionData
+    /** Files pasted or dropped: save them and return the Markdown to insert (or null). */
+    onfiles?: (files: File[]) => Promise<string | null>
   }
-  let { text, zoom, lines, onchange, onsave, onprogress }: Props = $props()
+  let { text, zoom, lines, onchange, onsave, onprogress, complete, onfiles }: Props = $props()
 
   let host: HTMLDivElement
   let view: EditorView | undefined
@@ -65,6 +70,12 @@
     '.cm-matchingBracket': { backgroundColor: 'var(--active)', outline: 'none' },
     '.cm-panels': { backgroundColor: 'var(--bg-elev)', color: 'var(--fg)', fontFamily: 'var(--font-ui)' },
     '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+    '.cm-tooltip': { backgroundColor: 'var(--bg-elev)', border: '1px solid var(--border)', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,.18)', overflow: 'hidden' },
+    '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-ui)', fontSize: '13px', maxHeight: '16em', minWidth: '220px', padding: '4px' },
+    '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '3px 8px', borderRadius: '5px', lineHeight: '1.5' },
+    '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent)', color: 'var(--accent-fg, #fff)' },
+    '.cm-completionDetail': { marginLeft: '10px', fontStyle: 'normal', opacity: '0.6', float: 'right' },
+    '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600' },
   })
 
   function makeState(doc: string) {
@@ -85,8 +96,21 @@
         markdown({ base: markdownLanguage, codeLanguages: languages }),
         syntaxHighlighting(highlight),
         theme,
+        autocompletion({
+          override: complete ? [wikilinkSource(complete), tagSource(complete)] : [],
+          icons: false,
+          closeOnBlur: true,
+        }),
+        EditorView.domEventHandlers({
+          paste: (e, view) => takeFiles(e.clipboardData, e, view, null),
+          drop: (e, view) => takeFiles(e.dataTransfer, e, view, view.posAtCoords({ x: e.clientX, y: e.clientY })),
+        }),
         keymap.of([
           { key: 'Mod-s', preventDefault: true, run: () => (onsave(), true) },
+          { key: 'Mod-b', preventDefault: true, run: toggleMark('**') },
+          { key: 'Mod-i', preventDefault: true, run: toggleMark('*') },
+          { key: 'Mod-k', preventDefault: true, run: insertLink },
+          ...completionKeymap,
           ...closeBracketsKeymap,
           ...defaultKeymap,
           ...searchKeymap,
@@ -99,6 +123,17 @@
         EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'off', autocapitalize: 'off', 'aria-label': 'Markdown source' }),
       ],
     })
+  }
+
+  /** Pasted or dropped files: hand them over and insert the Markdown that comes back. */
+  function takeFiles(dt: DataTransfer | null, e: Event, v: EditorView, at: number | null): boolean {
+    const files = [...(dt?.files ?? [])]
+    if (!files.length || !onfiles) return false
+    // Office apps add a picture of copied text: paste the text.
+    if (dt!.types.includes('text/html') && dt!.getData('text/plain').trim()) return false
+    e.preventDefault()
+    void onfiles(files).then((md) => md && insert(md, at ?? undefined, v))
+    return true
   }
 
   onMount(() => {
@@ -139,6 +174,30 @@
   }
 
   export const focus = () => view?.focus()
+
+  /** Insert text at `at` (default: replacing the selection), leaving the cursor after it. */
+  export function insert(md: string, at?: number, v = view) {
+    if (!v) return
+    const { from, to } = at === undefined ? v.state.selection.main : { from: at, to: at }
+    v.dispatch({
+      changes: { from, to, insert: md },
+      selection: { anchor: from + md.length },
+      scrollIntoView: true,
+      userEvent: 'input.paste',
+    })
+    v.focus()
+  }
+
+  /** The document position under a window point (for drops from Finder), or null. */
+  export function posAt(x: number, y: number): number | null {
+    return view?.posAtCoords({ x, y }) ?? null
+  }
+
+  /** Show where a drag from Finder would land by moving the cursor there. */
+  export function dropHint(x: number, y: number) {
+    const pos = posAt(x, y)
+    if (view && pos !== null) view.dispatch({ selection: { anchor: pos } })
+  }
 
   export function toggleFind() {
     if (!view) return

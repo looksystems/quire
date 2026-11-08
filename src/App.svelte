@@ -1107,11 +1107,19 @@
         }
       }),
       getCurrentWebview().onDragDropEvent((e) => {
-        if (e.payload.type === 'enter' || e.payload.type === 'over') dragging = true
-        else if (e.payload.type === 'leave') dragging = false
-        else if (e.payload.type === 'drop') {
-          dragging = false
-          void handleDrop(e.payload.paths)
+        const p = e.payload
+        if (p.type === 'leave') dragging = false
+        else {
+          // Over a note being edited, files are linked into it instead of opened.
+          const r = window.devicePixelRatio || 1
+          const x = p.position.x / r
+          const y = p.position.y / r
+          const pane = [...panes.values()].find((q) => views[q.id]?.dragOver(x, y))
+          if (p.type === 'drop') {
+            dragging = false
+            if (pane) void views[pane.id].dropPaths(p.paths, x, y)
+            else void handleDrop(p.paths)
+          } else dragging = !pane
         }
       }),
     ]

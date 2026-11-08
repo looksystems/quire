@@ -163,6 +163,8 @@ export const createFolder = (dir: string) => invoke<string>('create_folder', { d
 export const renamePath = (path: string, name: string) => invoke<string>('rename_path', { path, name })
 export const replaceInLines = (edits: { path: string; line: number; old: string; new: string }[]) =>
   invoke<string[]>('replace_in_lines', { edits })
+export const saveAttachment = (dir: string, name: string, data: string) => invoke<string>('save_attachment', { dir, name, data })
+export const importAttachment = (src: string, dir: string) => invoke<string>('import_attachment', { src, dir })
 export const trashPath = (path: string) => invoke<void>('trash_path', { path })
 /** Notes in this window with unsaved edits (marks the window edited; closing/quitting asks). */
 export const setUnsaved = (files: string[]) => invoke<void>('set_unsaved', { files })

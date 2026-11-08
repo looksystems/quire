@@ -78,6 +78,40 @@ pub fn rename_path(path: String, name: String) -> Result<String, String> {
     Ok(to.to_string_lossy().into_owned())
 }
 
+/// A file name safe to create: no path separators, not hidden; split into stem and extension.
+fn file_parts(name: &str) -> (String, String) {
+    let clean: String = name.trim().chars().map(|c| if c == '/' || c == ':' { '-' } else { c }).collect();
+    let clean = clean.trim_start_matches('.');
+    let p = Path::new(clean);
+    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Attachment".into());
+    let ext = p.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+    (stem, ext)
+}
+
+/// Save pasted data (base64) as a new file in `dir`, returning its path.
+#[tauri::command]
+pub fn save_attachment(dir: String, name: String, data: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| e.to_string())?;
+    let (stem, ext) = file_parts(&name);
+    let path = unique(Path::new(&dir), &stem, &ext);
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Copy a dropped file into `dir` (keeping its name, made unique), returning the copy's path.
+#[tauri::command]
+pub fn import_attachment(src: String, dir: String) -> Result<String, String> {
+    let from = Path::new(&src);
+    if !from.is_file() {
+        return Err(format!("“{src}” isn’t a file."));
+    }
+    let (stem, ext) = file_parts(&from.file_name().unwrap_or_default().to_string_lossy());
+    let path = unique(Path::new(&dir), &stem, &ext);
+    std::fs::copy(from, &path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// Move to the Trash (recoverable from Finder).
 #[tauri::command]
 pub fn trash_path(path: String) -> Result<(), String> {
@@ -168,6 +202,22 @@ mod tests {
         let changed = replace_in_lines(vec![e(2), e(3)]).unwrap();
         assert_eq!(changed.len(), 1);
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "x [[Old]]\r\ny [[New]] and [[New]]\nz [[New]]");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn attachments_get_unique_names() {
+        let dir = std::env::temp_dir().join(format!("quire-attach-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let a = save_attachment(d.clone(), "shot.png".into(), "aGk=".into()).unwrap();
+        let b = save_attachment(d.clone(), "shot.png".into(), "aGk=".into()).unwrap();
+        assert!(a.ends_with("/shot.png") && b.ends_with("/shot 2.png"));
+        assert_eq!(std::fs::read(&a).unwrap(), b"hi");
+        let c = import_attachment(a.clone(), d.clone()).unwrap();
+        assert!(c.ends_with("/shot 3.png"));
+        let h = save_attachment(d.clone(), "../.x/y:z.gif".into(), "aGk=".into()).unwrap();
+        assert!(h.starts_with(&d) && h.ends_with("y-z.gif"), "{h}");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
