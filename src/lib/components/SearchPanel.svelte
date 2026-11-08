@@ -21,8 +21,10 @@
     /** OKF concept types and lifecycle counts (shown with the tags). */
     types?: { type: string; count: number }[]
     lifecycle?: Lifecycle
+    /** Someone who wrote or verified a concept here (for the `by:` example). */
+    examplePerson?: string
   }
-  let { search, root, onopen, tags = [], ontagmenu, onrenametag, types = [], lifecycle }: Props = $props()
+  let { search, root, onopen, tags = [], ontagmenu, onrenametag, types = [], lifecycle, examplePerson }: Props = $props()
 
   let renameDone = false
   /** Focus the tag field with the name selected. */
@@ -114,7 +116,8 @@
     <input
       bind:this={input}
       type="search"
-      placeholder="Search in files, #tag or type:…"
+      placeholder="Search or filter"
+      title="Search in files, or filter: #tag, type:…, status:…, trust:…"
       bind:value={search.query}
       oninput={() => search.schedule()}
       onkeydown={keydown}
@@ -177,9 +180,17 @@
         {@render chip('trust:machine-confirmed', 'Machine-confirmed', c.machine, 'machine', 'trust:machine-confirmed — verified by processes or agents only')}
         {@render chip('trust:unverified', 'Unverified', c.unverified, 'unverified', 'trust:unverified — no verified entries')}
       </div>
-      <p class="search-help">
-        Combine filters: <code>type:Metric status:draft</code>, <code>trust:unverified -status:deprecated</code>, <code>by:maya</code>, <code>has:resource</code>, <code>no:description</code>, <code>#tag</code>.
-      </p>
+      <div class="tag-browser-head">Filters</div>
+      <ul class="search-help">
+        {#each [
+          ['type:Metric status:draft', 'Combine with spaces'],
+          ['trust:unverified -is:stale', '“-” leaves out'],
+          ['by:' + (examplePerson ?? 'name'), 'Wrote or verified it'],
+          ['no:description', 'Missing a field (or has:…)'],
+        ] as [q, what] (q)}
+          <li><button class="search-example" title="Search: {q}" onclick={() => search.searchQuery(q)}><code>{q}</code></button><span>{what}</span></li>
+        {/each}
+      </ul>
     </div>
   {/if}
 

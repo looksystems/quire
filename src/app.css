@@ -1437,13 +1437,40 @@ body.ql-preview .markdown-body {
   background: var(--inline-code-bg, var(--hover));
 }
 .search-help {
-  margin: 10px 0 0;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
   font-size: 11px;
-  line-height: 1.5;
   color: var(--fg-faint);
 }
-.search-help code {
-  font-size: 10.5px;
+.search-help li {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 5px;
+}
+.search-example {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.search-example:hover {
+  background: var(--hover);
+}
+.search-example code {
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.search-help li > span {
+  padding-left: 5px;
 }
 .tag-chip.status-chip[data-status='stale'] {
   color: #bc4c00;

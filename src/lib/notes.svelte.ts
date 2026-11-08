@@ -207,6 +207,15 @@ export class NoteIndexState {
     return c
   }
 
+  /** People (human: actors) who wrote or verified concepts, most active first. */
+  people(): string[] {
+    void this.version
+    const n = new Map<string, number>()
+    for (const i of this.#info.values())
+      for (const a of [i.generated, ...i.verified]) if (a?.by.startsWith('human:')) n.set(actorName(a.by), (n.get(actorName(a.by)) ?? 0) + 1)
+    return [...n].sort((a, b) => b[1] - a[1]).map(([p]) => p)
+  }
+
   /** Does a note pass one filter? */
   #passes(path: string, f: Filter, now: number): boolean {
     const i = this.#info.get(path)

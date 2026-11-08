@@ -1713,6 +1713,7 @@
       tags={notes.tagCounts()}
       types={notes.typeCounts()}
       lifecycle={notes.lifecycle()}
+      examplePerson={notes.people()[0]}
       onsearchopen={openSearchMatch}
       ontagmenu={(tag) => void tagMenu(tag)}
       onrenametag={(from, to) => void renameTag(from, to)}

@@ -32,6 +32,7 @@
     tags: TagCount[]
     types?: { type: string; count: number }[]
     lifecycle?: Lifecycle
+    examplePerson?: string
     onsearchopen: (path: string, match: LineMatch, nth: number, e: MouseEvent) => void
     ontagmenu?: (tag: string, e: MouseEvent) => void
     onrenametag?: (from: string, to: string) => void
@@ -60,6 +61,7 @@
     tags,
     types,
     lifecycle,
+    examplePerson,
     onsearchopen,
     ontagmenu,
     onrenametag,
@@ -163,7 +165,7 @@
     {/if}
   {:else if mode === 'search'}
     {#if tree.root}
-      <SearchPanel {search} {tags} {types} {lifecycle} root={tree.root} onopen={onsearchopen} {ontagmenu} {onrenametag} />
+      <SearchPanel {search} {tags} {types} {lifecycle} {examplePerson} root={tree.root} onopen={onsearchopen} {ontagmenu} {onrenametag} />
     {:else}
       <div class="sidebar-empty"><p>Open a folder to search its notes</p><button class="btn" onclick={onopenfolder}>Open Folder…</button></div>
     {/if}
