@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readLocal, writeLocal } from '../local'
   import { basename, dirname } from '../paths'
   import { onMount } from 'svelte'
   import { defaultAppStatus, makeDefaultApp, type Recent } from '../api'
@@ -15,24 +16,16 @@
   let { recent, onopenfile, onopenfolder, onrecent, onremoverecent, onclearrecent, onsettings }: Props = $props()
 
   // Offer (once, dismissible) to become the default app for Markdown files.
-  const DISMISS_KEY = 'quire:defaultAppOfferDismissed'
+  const DISMISS_KEY = 'defaultAppOfferDismissed'
   let offer = $state<string | null>(null)
   onMount(async () => {
-    try {
-      if (localStorage.getItem(DISMISS_KEY)) return
-    } catch {
-      return
-    }
+    if (readLocal(DISMISS_KEY, false)) return
     const s = await defaultAppStatus()
     if (!s.isDefault) offer = s.current ?? 'another app'
   })
   function dismiss() {
     offer = null
-    try {
-      localStorage.setItem(DISMISS_KEY, '1')
-    } catch {
-      /* ignore */
-    }
+    writeLocal(DISMISS_KEY, true)
   }
   async function accept() {
     try {

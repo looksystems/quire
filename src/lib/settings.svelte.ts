@@ -1,5 +1,6 @@
 import { listen } from '@tauri-apps/api/event'
 import { getSettings, setSetting } from './api'
+import { readLocal, removeLocal } from './local'
 
 export type DocFont = 'sans' | 'serif' | 'mono'
 export type LinkPreviewMode = 'hover' | 'quicklook' | 'off'
@@ -43,6 +44,8 @@ export interface Settings {
   problemsMissingIndex: boolean
   /** Problems: list notes no other note links to. */
   problemsOrphans: boolean
+  /** Per folder: the larger folder (bundle, vault, repository) chosen when it was opened. Listed in Settings › Windows. */
+  rootChoices: Record<string, string>
 }
 
 export const DEFAULTS: Settings = {
@@ -66,6 +69,7 @@ export const DEFAULTS: Settings = {
   openEnclosing: 'ask',
   problemsMissingIndex: false,
   problemsOrphans: false,
+  rootChoices: {},
 }
 
 export const FONT_STACKS: Record<DocFont, string> = {
@@ -73,6 +77,9 @@ export const FONT_STACKS: Record<DocFont, string> = {
   serif: "'New York', 'Iowan Old Style', 'Charter', Georgia, 'Times New Roman', serif",
   mono: "'SF Mono', ui-monospace, Menlo, Monaco, monospace",
 }
+
+const isStringMap = (v: unknown): v is Record<string, string> =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string')
 
 function sanitize(raw: Record<string, unknown>): Settings {
   const s = { ...DEFAULTS }
@@ -92,6 +99,7 @@ function sanitize(raw: Record<string, unknown>): Settings {
   s.okfActor = s.okfActor.trim().replace(/^human:/, '')
   // Earlier versions had an on/off "hoverPreviews" switch.
   if (raw.linkPreview === undefined && raw.hoverPreviews === false) s.linkPreview = 'off'
+  if (!isStringMap(s.rootChoices)) s.rootChoices = {}
   s.fontSize = Math.min(28, Math.max(11, s.fontSize))
   s.lineHeight = Math.min(2.2, Math.max(1.2, s.lineHeight))
   s.width = Math.min(1600, Math.max(480, s.width))
@@ -119,12 +127,21 @@ class SettingsStore {
     this.#ready ??= (async () => {
       this.current = sanitize(await getSettings())
       applySettings(this.current)
+      await this.#adoptLocal()
       await listen<Record<string, unknown>>('settings-changed', (e) => {
         this.current = sanitize(e.payload)
         applySettings(this.current)
       })
     })()
     return this.#ready
+  }
+
+  /** Earlier versions kept remembered folders in the browser's storage: move them here, once. */
+  async #adoptLocal() {
+    const old = readLocal<unknown>('rootChoice', null)
+    if (!isStringMap(old)) return
+    if (!Object.keys(this.current.rootChoices).length) await this.set('rootChoices', old)
+    removeLocal('rootChoice')
   }
 
   async set<K extends keyof Settings>(key: K, value: Settings[K]) {

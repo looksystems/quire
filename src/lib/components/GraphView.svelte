@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readLocal, writeLocal } from '../local'
   import { titles } from '../titles.svelte'
   import { onMount } from 'svelte'
   import {
@@ -49,14 +50,7 @@
 
   // ---------- options (remembered per window) ----------
 
-  function pref<T>(key: string, fallback: T): T {
-    try {
-      const v = localStorage.getItem('quire:graph:' + key)
-      return v === null ? fallback : (JSON.parse(v) as T)
-    } catch {
-      return fallback
-    }
-  }
+  const pref = <T,>(key: string, fallback: T): T => readLocal('graph:' + key, fallback)
   let showTags = $state(pref('tags', true))
   let showOrphans = $state(pref('orphans', true))
   let local = $state(pref('local', false))
@@ -66,16 +60,8 @@
   let hiddenTypes = $state<string[]>(pref('hiddenTypes', []))
   let filter = $state('')
   $effect(() => {
-    try {
-      localStorage.setItem('quire:graph:tags', JSON.stringify(showTags))
-      localStorage.setItem('quire:graph:orphans', JSON.stringify(showOrphans))
-      localStorage.setItem('quire:graph:local', JSON.stringify(local))
-      localStorage.setItem('quire:graph:depth', JSON.stringify(depth))
-      localStorage.setItem('quire:graph:index', JSON.stringify(showIndex))
-      localStorage.setItem('quire:graph:hiddenTypes', JSON.stringify(hiddenTypes))
-    } catch {
-      /* ignore */
-    }
+    const options = { tags: showTags, orphans: showOrphans, local, depth, index: showIndex, hiddenTypes }
+    for (const [key, value] of Object.entries(options)) writeLocal('graph:' + key, value)
   })
 
   // ---------- data ----------

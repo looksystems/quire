@@ -7,7 +7,6 @@ import { tick } from 'svelte'
 import { projectRoots } from '../api'
 import { isUnder } from '../paths'
 import { settings } from '../settings.svelte'
-import { getPref, setPref } from './prefs'
 import type { QuireWindow } from './window.svelte'
 
 export type EnclosingKind = 'bundle' | 'vault' | 'repository'
@@ -66,7 +65,7 @@ export class RootOffers {
     options.sort((a, b) => b.path.length - a.path.length)
     if (!options.length) return asIs(base)
     if (mode === 'always') return { folder: options[0].path, offer: [] }
-    const chosen = getPref('rootChoice', {})
+    const chosen = settings.current.rootChoices
     const known = chosen[base]
     if (known && (known === base || options.some((o) => o.path === known))) return { folder: known, offer: [] }
     // A bundle or repository you've had open before opens for anything inside it.
@@ -116,8 +115,8 @@ export class RootOffers {
   }
 
   #remember(base: string, pick: string) {
-    const chosen = getPref('rootChoice', {})
+    const chosen = settings.current.rootChoices
     // Opening the chosen folder later doesn't offer the larger ones again.
-    setPref('rootChoice', { ...chosen, [base]: pick, [pick]: chosen[pick] ?? pick })
+    void settings.set('rootChoices', { ...chosen, [base]: pick, [pick]: chosen[pick] ?? pick })
   }
 }

@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import { readLocal, writeLocal } from '../local'
   import { fuzzyScore } from '../fuzzy'
 
   interface Props {
@@ -24,14 +25,8 @@
   let input: HTMLInputElement
   let list: HTMLDivElement
 
-  const RECENT_KEY = 'quire:recentCommands'
-  function recentIds(): string[] {
-    try {
-      return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
-    } catch {
-      return []
-    }
-  }
+  const RECENT_KEY = 'recentCommands'
+  const recentIds = () => readLocal<string[]>(RECENT_KEY, [])
 
   const results = $derived.by(() => {
     const q = query.trim().toLowerCase()
@@ -67,11 +62,7 @@
   })
 
   function run(c: PaletteCommand) {
-    try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify([c.id, ...recentIds().filter((id) => id !== c.id)].slice(0, 8)))
-    } catch {
-      /* ignore */
-    }
+    writeLocal(RECENT_KEY, [c.id, ...recentIds().filter((id) => id !== c.id)].slice(0, 8))
     onclose()
     void c.run()
   }

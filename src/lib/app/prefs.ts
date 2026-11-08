@@ -1,10 +1,7 @@
-/**
- * This window's own conveniences, kept in the browser's storage: sidebar width, zoom…
- * Shared, app-wide settings live in Rust (`settings.svelte.ts`); these may be lost
- * (private windows, cleared data) and the window still works.
- */
-import type { SidebarMode } from './ui.svelte'
+/** This window's own conveniences (see `../local.ts` for where things are kept). */
+import { readLocal, writeLocal } from '../local'
 import type { PageWidth } from '../settings.svelte'
+import type { SidebarMode } from './ui.svelte'
 
 export interface WindowPrefs {
   sidebarVisible: boolean
@@ -13,25 +10,8 @@ export interface WindowPrefs {
   zoom: number
   /** What View › Toggle Full Width goes back to. */
   pageWidthBeforeFull: PageWidth
-  /** Per folder: the larger folder chosen when it was opened (see `roots.svelte.ts`). */
-  rootChoice: Record<string, string>
 }
 
-const PREFIX = 'quire:'
+export const getPref = <K extends keyof WindowPrefs>(key: K, fallback: WindowPrefs[K]): WindowPrefs[K] => readLocal(key, fallback)
 
-export function getPref<K extends keyof WindowPrefs>(key: K, fallback: WindowPrefs[K]): WindowPrefs[K] {
-  try {
-    const v = localStorage.getItem(PREFIX + key)
-    return v === null ? fallback : (JSON.parse(v) as WindowPrefs[K])
-  } catch {
-    return fallback
-  }
-}
-
-export function setPref<K extends keyof WindowPrefs>(key: K, value: WindowPrefs[K]) {
-  try {
-    localStorage.setItem(PREFIX + key, JSON.stringify(value))
-  } catch {
-    /* fine: it's a convenience */
-  }
-}
+export const setPref = <K extends keyof WindowPrefs>(key: K, value: WindowPrefs[K]) => writeLocal(key, value)

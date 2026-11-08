@@ -26,24 +26,10 @@
   let account = $state('')
   let defaultError = $state<string | null>(null)
 
-  // Answers to "Open the whole bundle or repository?", per folder (kept by the windows in localStorage).
-  const CHOICES = 'quire:rootChoice'
-  function readChoices(): [string, string][] {
-    try {
-      return Object.entries(JSON.parse(localStorage.getItem(CHOICES) ?? '{}') as Record<string, string>).sort((a, b) => a[0].localeCompare(b[0]))
-    } catch {
-      return []
-    }
-  }
-  let choices = $state<[string, string][]>(readChoices())
+  // Answers to "Open the whole bundle or repository?", per folder.
+  const choices = $derived(Object.entries(s.rootChoices).sort((a, b) => a[0].localeCompare(b[0])))
   function forget(path: string | null) {
-    try {
-      if (path === null) localStorage.removeItem(CHOICES)
-      else localStorage.setItem(CHOICES, JSON.stringify(Object.fromEntries(readChoices().filter(([k]) => k !== path))))
-    } catch {
-      /* nothing kept */
-    }
-    choices = readChoices()
+    void settings.set('rootChoices', path === null ? {} : Object.fromEntries(choices.filter(([k]) => k !== path)))
   }
   /** A folder's name (the whole path is its tooltip). */
   const short = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
@@ -60,9 +46,6 @@
 
   onMount(() => {
     void settings.init()
-    // Other windows remember answers while this one is open.
-    const onStorage = (e: StorageEvent) => e.key !== null && e.key !== CHOICES ? undefined : void (choices = readChoices())
-    window.addEventListener('storage', onStorage)
     void getAppearance().then((a) => (appearance = a))
     void getLinkPreviewsAuto().then((v) => (linkPreviews = v))
     void defaultAppStatus().then((d) => (defaultApp = d))
@@ -84,7 +67,6 @@
     window.addEventListener('keydown', esc)
     return () => {
       window.removeEventListener('keydown', esc)
-      window.removeEventListener('storage', onStorage)
       un.forEach((p) => p.then((f) => f()))
     }
   })

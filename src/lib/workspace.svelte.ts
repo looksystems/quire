@@ -1,5 +1,6 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { listDir, listFiles, type Entry } from './api'
+import { readLocal, writeLocal } from './local'
 import { basename, dirname, extname, isMarkdown, isUnder, join, stem } from './paths'
 
 /** Flat index of every file under the open folder. */
@@ -110,25 +111,16 @@ export class TreeState {
     this.children.clear()
     this.expanded.clear()
     if (!root) return
-    try {
-      const saved = JSON.parse(localStorage.getItem(this.#key()) ?? '[]') as string[]
-      for (const p of saved) if (isUnder(p, root)) this.expanded.add(p)
-    } catch {
-      /* ignore */
-    }
+    for (const p of readLocal<string[]>(this.#key(), [])) if (isUnder(p, root)) this.expanded.add(p)
     void this.refresh()
   }
 
   #key() {
-    return `quire:expanded:${this.root}`
+    return `expanded:${this.root}`
   }
 
   #persist() {
-    try {
-      localStorage.setItem(this.#key(), JSON.stringify([...this.expanded]))
-    } catch {
-      /* ignore */
-    }
+    writeLocal(this.#key(), [...this.expanded])
   }
 
   async load(dir: string) {
