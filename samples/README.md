@@ -18,7 +18,8 @@ These documents push the renderer hard. Start anywhere:
 6. [[05 Obsidian]] – callouts, wikilinks, embeds, tags
 7. [[06 Edge cases]] – hostile and weird input
 8. [[08 C4]] – C4 architecture diagrams (context, containers, components, dynamic, deployment)
-9. [[big]] – a long document for performance
+9. [OKF bundle](okf/index.md) – an Open Knowledge Format bundle: concepts, trust, staleness, sources, an attested computation
+10. [[big]] – a long document for performance
 
 > [!tip] Keyboard
 > <kbd>⌘O</kbd> quick open · <kbd>⌘F</kbd> find · <kbd>⌘T</kbd> new tab · <kbd>⌘\\</kbd> sidebar · <kbd>⌘[</kbd> back
