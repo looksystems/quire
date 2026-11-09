@@ -95,7 +95,10 @@ export function devFs(): Plugin {
           if (e.name === '.DS_Store') continue
           const hid = h || e.name.startsWith('.')
           if (e.isDirectory()) walk(path.join(d, e.name), hid)
-          else (out.files++, hid && out.hidden++)
+          else {
+            out.files++
+            if (hid) out.hidden++
+          }
         }
       }
       walk(p, false)

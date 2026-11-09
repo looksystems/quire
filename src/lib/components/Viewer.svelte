@@ -1,4 +1,6 @@
 <script lang="ts">
+  // The rendered note is placed and patched by hand (fast updates, kept scroll), not by Svelte.
+  /* eslint-disable svelte/no-dom-manipulating */
   import { titles } from '../titles.svelte'
   import { mount, tick, unmount, type Snippet } from 'svelte'
   import ComputationPanel from './ComputationPanel.svelte'
@@ -165,7 +167,9 @@
     let decoded = id
     try {
       decoded = decodeURIComponent(id)
-    } catch {}
+    } catch {
+      // Not percent-encoded: use it as written.
+    }
     const bare = [id, slugify(id), slugify(decoded)]
     for (const c of [...bare.map((c) => ID_PREFIX + c), ...bare]) {
       const el = root.querySelector(`[id="${CSS.escape(c)}"]`) ?? root.querySelector(`[name="${CSS.escape(c)}"]`)
@@ -285,7 +289,7 @@
         '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 014.5 9l1-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
       b.addEventListener('click', async (e) => {
         e.stopPropagation()
-        const text = (h.textContent ?? '').trim().replace(/[\[\]]/g, '')
+        const text = (h.textContent ?? '').trim().replace(/[[\]]/g, '')
         await navigator.clipboard.writeText(`[${text}](${file}#${h.id.replace(ID_PREFIX, '')})`)
         b.classList.add('copied')
         b.title = 'Copied'
@@ -317,6 +321,7 @@
         return
       }
     }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- messages from embedded players, of any shape
     const d = data as Record<string, any>
     const height =
       d?.['twttr.embed']?.method === 'twttr.private.resize'
@@ -968,7 +973,6 @@
       </button>
     </div>
   {/if}
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="viewer" tabindex="-1" bind:this={scroller} onscroll={() => (updateActiveHeading(), preview && hidePreview(true))}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <article
@@ -1000,6 +1004,7 @@
       onmouseleave={() => hidePreview()}
       {onclick}
     >
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered by markdown/render.ts, which sanitises -->
       {@html preview.html}
     </div>
   {/if}

@@ -174,7 +174,6 @@
 
 <svelte:window onkeydowncapture={onwindowkeydown} />
 
-<!-- svelte-ignore a11y_mouse_events_have_key_events -->
 <aside class="sidebar" {onmouseover} {onmouseout} {onfocusin} {onfocusout} onpointerdown={() => hidePreview(true)}>
   <div class="sidebar-head">
     <div class="segmented" role="tablist">
@@ -227,7 +226,6 @@
       <div class="filter">
         <input type="search" placeholder="Filter" bind:value={filter} spellcheck="false" autocomplete="off" />
       </div>
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="tree"
         class:drop-root={!!tree.root && tree.dropTarget === tree.root}
@@ -357,6 +355,7 @@
       onopen(shown.path, e)
     }}
   >
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered by markdown/render.ts, which sanitises -->
     {@html shown.html}
   </div>
 {/if}

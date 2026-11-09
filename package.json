@@ -7,25 +7,42 @@
     "dev": "vite",
     "build": "vite build",
     "build:quicklook": "vite build --config vite.quicklook.config.ts && bash src-tauri/quicklook/build.sh",
+    "build:test": "tauri build --debug --bundles app --config src-tauri/tauri.test.conf.json",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p e2e",
-    "test:e2e": "bddgen && playwright test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:test": "tauri build --debug --bundles app --config src-tauri/tauri.test.conf.json"
+    "test:e2e": "bddgen && playwright test",
+    "rust": "cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked",
+    "coverage": "vitest run --coverage",
+    "coverage:rust": "cd src-tauri && cargo llvm-cov --html --open",
+    "verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test && pnpm rust && pnpm test:e2e",
+    "prepare": "lefthook install"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "1.64.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tauri-apps/cli": "^2.12.4",
     "@tsconfig/svelte": "^5.0.8",
     "@types/d3-force": "^3.0.10",
     "@types/node": "^24.19.2",
+    "@vitest/coverage-v8": "5.1.0",
+    "eslint": "^10.14.0",
+    "eslint-plugin-svelte": "^3.24.1",
+    "globals": "^17.14.0",
     "happy-dom": "21.0.4",
+    "lefthook": "^2.2.2",
     "playwright-bdd": "9.2.1",
+    "prettier": "^3.9.10",
+    "prettier-plugin-svelte": "^4.1.1",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.7",
     "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.1",
     "vite": "^8.3.6",
     "vitest": "5.1.0"
   },
@@ -59,7 +76,10 @@
   "pnpm": {
     "overrides": {
       "katex": "$katex"
-    }
+    },
+    "onlyBuiltDependencies": [
+      "lefthook"
+    ]
   },
   "packageManager": "pnpm@10.11.1+sha512.e519b9f7639869dc8d5c3c5dfef73b3f091094b0a006d7317353c72b124e80e1afd429732e28705ad6bfa1ee879c1fce46c128ccebd3192101f43dd67c667912"
 }

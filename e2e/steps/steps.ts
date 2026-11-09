@@ -512,8 +512,7 @@ Given('the vault has {string} with:', async ({ world }, rel: string, text: strin
 // ---------- quick open ----------
 
 const quickOpen = async (world: { page: import('@playwright/test').Page; menu(l: string): Promise<void> }) => {
-  if (!(await world.page.locator('.palette[aria-label="Quick open"]').count()))
-    await world.page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id: 'quick_open' }))
+  if (!(await world.page.locator('.palette[aria-label="Quick open"]').count())) await world.menu('Quick Open…')
   await expect(world.page.locator('.palette[aria-label="Quick open"]')).toBeVisible()
   return world.page.locator('.palette[aria-label="Quick open"] .palette-item .name')
 }
@@ -529,7 +528,7 @@ Then("Quick Open doesn't list {string}", async ({ world }, name: string) => {
 })
 
 Given('copying as context checks first above {int} tokens', async ({ world }, n: number) => {
-  await world.page.evaluate((n) => ((window as any).__contextWarnTokens = n), n)
+  await world.page.evaluate((n) => (window.__contextWarnTokens = n), n)
 })
 
 // ---------- previews from the sidebar ----------

@@ -1,0 +1,11 @@
+dist/
+src-tauri/
+.features-gen/
+test-results/
+playwright-report/
+coverage/
+pnpm-lock.yaml
+samples/
+docs/
+*.md
+public/

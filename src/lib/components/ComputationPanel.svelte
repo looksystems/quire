@@ -22,7 +22,7 @@
   })
   const code = $derived(spec.computationPath ? (fileCode ?? undefined) : spec.code)
 
-  let values = $state<Record<string, string>>({})
+  const values = $state<Record<string, string>>({})
   // Dates and times as text: WebKit's date fields are awkward to type into, and SQL wants ISO 8601 anyway.
   const NUMBER = /^(int|integer|int64|bigint|smallint|number|numeric|float|float64|double|decimal)$/
   const FORMAT: Record<string, { hint: string; re: RegExp }> = {

@@ -151,7 +151,7 @@ export function listHeadings(src: string): ParsedHeading[] {
 
 // ---------- front matter ----------
 
-const FRONTMATTER = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/
+const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/
 
 function splitFrontmatter(src: string): { data: Record<string, unknown> | null; body: string } {
   const m = FRONTMATTER.exec(src)

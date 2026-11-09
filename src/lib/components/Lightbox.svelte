@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+  // The zoomed image or diagram is a standalone copy placed by hand.
+  /* eslint-disable svelte/no-dom-manipulating */
   import { onMount, tick } from 'svelte'
   import { standaloneSvg } from '../export'
 

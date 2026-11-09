@@ -192,7 +192,7 @@ export class FileActions {
 
     const real = await run()
     if (real === from) return
-    if (real !== to) ({ edits: lineEdits, skipped, others } = plan(real))
+    if (real !== to) ({ edits: lineEdits, skipped } = plan(real))
     this.#moved(from, real)
     if (workspace.has(real)) await tree.reveal(real)
     await workspace.refresh()

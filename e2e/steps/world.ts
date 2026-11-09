@@ -1,3 +1,4 @@
+import type { EditorView } from '@codemirror/view'
 /**
  * The "world" each scenario runs in: a fresh copy of a test vault in a temporary
  * folder, and the app open in a browser page. The app talks to a stand-in for the
@@ -78,7 +79,7 @@ export class World {
   async menu(label: string) {
     const id = Object.entries(COMMANDS).find(([, c]) => c.label === label)?.[0]
     if (!id) throw new Error(`No command labelled "${label}" in src/lib/commands.ts`)
-    await this.page.evaluate((id) => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id }), id)
+    await this.page.evaluate((id) => window.__TAURI_INTERNALS__!.invoke('menu_action', { id }), id)
     await this.settle()
   }
 
@@ -137,10 +138,10 @@ export class World {
   }
 
   /** The source editor's CodeMirror view, evaluated in the page. */
-  async editor<T>(fn: (view: any, arg: any) => T, arg?: unknown): Promise<T> {
+  async editor<T, A = undefined>(fn: (view: EditorView, arg: A) => T, arg?: A): Promise<T> {
     return this.page.evaluate(
       ([src, arg]) => {
-        const view = (document.querySelector('.source-editor') as any)?.__view
+        const view = document.querySelector<HTMLElement & { __view?: EditorView }>('.source-editor')?.__view
         if (!view) throw new Error('The editor is not open')
         return new Function('view', 'arg', `return (${src})(view, arg)`)(view, arg)
       },

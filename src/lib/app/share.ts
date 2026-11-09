@@ -16,7 +16,7 @@ export type ContextTarget = { note: string; related?: boolean } | { folder: stri
 const stemOf = (p: string) => basename(p).replace(/\.[^.]+$/, '')
 
 /** Above this, Copy as Context checks first (tests lower it, in development builds only). */
-const warnTokens = () => (import.meta.env.DEV && (window as { __contextWarnTokens?: number }).__contextWarnTokens) || 100_000
+const warnTokens = () => (import.meta.env.DEV && window.__contextWarnTokens) || 100_000
 
 export class Share {
   constructor(private w: QuireWindow) {}

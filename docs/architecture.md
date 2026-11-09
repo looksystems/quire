@@ -50,12 +50,18 @@ Small interfaces over a lot of behaviour, and most of them pure, so they're test
 
 ## Testing
 
+`pnpm verify` runs all of these but the last, in order, as CI does.
+
 | | Runs | Covers |
 | --- | --- | --- |
+| `pnpm format:check` | Prettier | formatting (`pnpm format` fixes it) |
+| `pnpm lint` | ESLint, with typescript-eslint and eslint-plugin-svelte | likely mistakes; the few deliberate exceptions say why where they're made |
 | `pnpm check` | svelte-check, `tsc` for the dev server and the end-to-end steps | types, unused code |
-| `pnpm test` | vitest (`src/lib/__tests__`) | the pure modules and the contracts |
-| `cargo test` (in `src-tauri`) | Rust unit tests | roots, notes, errors, file operations |
+| `pnpm test` | vitest (`src/lib/__tests__`) | the pure modules and the contracts (`pnpm coverage` for a report) |
+| `pnpm rust` | `cargo fmt --check`, clippy (warnings fail), `cargo test` | roots, notes, errors, file operations |
 | `pnpm test:e2e` | Gherkin scenarios (`e2e/features`) in Chromium and WebKit, against the real interface and a stand-in for Rust that works on real temporary files | behaviour, as people use it |
 | `pnpm build:test` | builds "Quire Dev" (its own app id) | checking by hand in the real app without touching your own Quire |
 
-Formatting: `cargo fmt` (configured in `src-tauri/rustfmt.toml`).
+Formatting: Prettier (`.prettierrc.json`) and `cargo fmt` (`src-tauri/rustfmt.toml`), both set to long lines as the code is written. A pre-commit hook (`lefthook.yml`, installed by `pnpm install`) checks formatting and lint on staged files; `git commit --no-verify` skips it once. Rust coverage: `cargo install cargo-llvm-cov`, then `pnpm coverage:rust`.
+
+CI (`.github/workflows/ci.yml`) runs the interface checks and both browsers on Linux, and the Rust checks on macOS.

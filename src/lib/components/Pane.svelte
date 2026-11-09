@@ -417,7 +417,6 @@
   })
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <section class="pane" class:active class:multiple onpointerdowncapture={onfocus} onfocusin={onfocus}>
   <header class="toolbar">
     {@render leading?.()}

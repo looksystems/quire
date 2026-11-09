@@ -210,9 +210,9 @@ const handlers: Handlers = {
 
 // ---------- Tauri's own plugins ----------
 
-const plugins: Record<string, (args: any) => unknown> = {
+const plugins: Record<string, (args: unknown) => unknown> = {
   'plugin:dialog|message': (args) => {
-    hooks.asked.push(args)
+    hooks.asked.push(args as MockHooks['asked'][number])
     return hooks.answers.length ? hooks.answers.shift() : hooks.defaultAnswer
   },
   'plugin:dialog|save': () => hooks.nextSave,
@@ -225,8 +225,8 @@ const plugins: Record<string, (args: any) => unknown> = {
 
 mockWindows('doc-0')
 mockIPC(
-  async (cmd, args: any) => {
-    const handler = (handlers as Record<string, (args: any) => unknown>)[cmd] ?? plugins[cmd]
+  async (cmd, args) => {
+    const handler = (handlers as unknown as Record<string, (args: unknown) => unknown>)[cmd] ?? plugins[cmd]
     if (handler) return (await handler(args)) ?? null
     // Menu plumbing and the like need no answer; anything else is worth knowing about.
     if (!cmd.startsWith('plugin:')) console.warn(`[mock] no handler for "${cmd}"`)
@@ -234,4 +234,4 @@ mockIPC(
   },
   { shouldMockEvents: true },
 )
-;(window as any).__TAURI_INTERNALS__.convertFileSrc = (p: string) => '/@fs' + encodeURI(p)
+window.__TAURI_INTERNALS__!.convertFileSrc = (p: string) => '/@fs' + encodeURI(p)

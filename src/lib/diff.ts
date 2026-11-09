@@ -14,8 +14,11 @@ export function diffLines(a: string, b: string, context = 2): (DiffLine | { kind
   let i = 0
   let j = 0
   while (i < n || j < m) {
-    if (i < n && j < m && x[i] === y[j]) (out.push({ kind: ' ', text: x[i] }), i++, j++)
-    else if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) out.push({ kind: '+', text: y[j++] })
+    if (i < n && j < m && x[i] === y[j]) {
+      out.push({ kind: ' ', text: x[i] })
+      i++
+      j++
+    } else if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) out.push({ kind: '+', text: y[j++] })
     else out.push({ kind: '-', text: x[i++] })
   }
   const keep = out.map((l, k) => l.kind !== ' ' || out.slice(Math.max(0, k - context), k + context + 1).some((o) => o.kind !== ' '))

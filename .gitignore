@@ -21,3 +21,4 @@ src-tauri/quicklook/build/
 /.features-gen/
 /test-results/
 /playwright-report/
+/coverage/

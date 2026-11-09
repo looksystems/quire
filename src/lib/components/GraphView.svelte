@@ -127,7 +127,12 @@
       let frontier = [centre]
       for (let d = 0; d < depth; d++) {
         const next: string[] = []
-        for (const id of frontier) for (const n of adj.get(id) ?? []) if (!keep.has(n)) (keep.add(n), next.push(n))
+        for (const id of frontier)
+          for (const n of adj.get(id) ?? [])
+            if (!keep.has(n)) {
+              keep.add(n)
+              next.push(n)
+            }
         frontier = next
       }
     } else {
@@ -574,7 +579,6 @@
 <svelte:window {onkeydown} />
 
 <div class="graph" bind:this={wrap}>
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <canvas
     bind:this={canvas}
     {onpointermove}

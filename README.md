@@ -18,15 +18,21 @@ A fast macOS Markdown viewer and editor, with first-class support for [Open Know
 ## Development
 
 ```sh
-pnpm install
+pnpm install                                 # also installs the pre-commit hook
 pnpm tauri dev                               # run the app
 pnpm tauri dev -- -- "$PWD/samples"          # …opening a folder
+pnpm verify                                  # everything below, as CI runs it (~2 min)
+pnpm format                                  # Prettier (TypeScript, Svelte, CSS)
+pnpm lint                                    # ESLint
 pnpm check                                   # types and unused code
-pnpm test                                    # unit tests (vitest)
+pnpm test                                    # unit tests (vitest); pnpm coverage for a report
+pnpm rust                                    # cargo fmt, clippy, cargo test
 pnpm test:e2e                                # end-to-end scenarios, Chromium and WebKit
 pnpm build:test                              # "Quire Dev", for trying things in the real app
 pnpm tauri build                             # release .app + .dmg
 ```
+
+Before each commit a hook ([lefthook](lefthook.yml)) checks formatting and lint on the staged files; CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `pnpm verify`'s checks on every push.
 
 **[How Quire is built](docs/architecture.md)** maps the code: the window and its parts, the seams between the interface and Rust (and what keeps them honest), the deep modules, and how to add a command, a menu item or a change to files.
 

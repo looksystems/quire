@@ -7,5 +7,12 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     // The Markdown renderer (used for headings) sanitises with DOMPurify, which needs a DOM.
     environment: 'happy-dom',
+    // `pnpm coverage`: what the unit tests reach (components and window parts are the e2e tests' job).
+    coverage: {
+      provider: 'v8',
+      include: ['src/lib/**/*.ts'],
+      exclude: ['src/lib/**/*.svelte.ts', 'src/lib/__tests__/**'],
+      reporter: ['text-summary', 'html'],
+    },
   },
 })

@@ -24,6 +24,10 @@ interface Window {
   }
   /** Which UI this window shows ('settings' for the Settings window). */
   __QUIRE_VIEW__?: string
+  /** Tauri's bridge to Rust: the browser stand-in fills it in, the end-to-end steps call through it. */
+  __TAURI_INTERNALS__?: { invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown>; convertFileSrc(path: string, protocol?: string): string }
+  /** Development only: Copy as Context's warning threshold, lowered by the end-to-end tests. */
+  __contextWarnTokens?: number
 }
 
 declare module 'markdown-it-footnote' {
