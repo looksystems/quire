@@ -47,9 +47,9 @@ Feature: Editing notes
   Scenario: Formatting shortcuts
     When I edit the note
     And I select "Use it daily" in the editor
-    And I press "Meta+b"
+    And I press "Mod+b"
     Then the current line is "**Use it daily**."
-    When I press "Meta+i"
+    When I press "Mod+i"
     Then the current line is "***Use it daily***."
 
   Scenario: Completing a wikilink to a note

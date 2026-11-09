@@ -102,8 +102,9 @@ export class FileEdits {
       error = e
     }
     if (written.length) {
-      await this.io.changed(written.map((c) => c.path))
+      // A step as soon as it's on disk: ⌘Z while the panes catch up takes back this, not the one before.
       this.remember(label, written, opts)
+      await this.io.changed(written.map((c) => c.path))
     }
     return { changes: written, skipped, ...(error !== undefined ? { error } : {}) }
   }

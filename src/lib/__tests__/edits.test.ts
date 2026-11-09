@@ -57,6 +57,19 @@ describe('FileEdits', () => {
     expect(t.disk.get('c.md')).toBe('nothing')
   })
 
+  it('can be undone as soon as it is written, while the panes are still catching up', async () => {
+    await t.edits.rewrite('First', ['a.md'], (s) => s + '1')
+    let release = () => {}
+    t.io.changed = () => new Promise<void>((r) => (release = r))
+    const second = t.edits.rewrite('Second', ['a.md'], (s) => s + '2')
+    await new Promise((r) => setTimeout(r))
+    t.io.changed = async () => {}
+    expect(await t.edits.undo()).toBe('Second')
+    expect(t.disk.get('a.md')).toBe('tag #old1')
+    release()
+    await second
+  })
+
   it('creates files, and undoing removes them', async () => {
     await t.edits.apply('Update index.md Files', [{ path: 'index.md', before: null, after: '# Index' }])
     expect(t.disk.get('index.md')).toBe('# Index')

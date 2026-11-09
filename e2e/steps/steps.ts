@@ -159,8 +159,9 @@ When('I type {string}', async ({ world }, text: string) => {
   await world.settle(250)
 })
 
+// "Mod" as the editor writes it (CodeMirror): ⌘ on a Mac, Ctrl elsewhere (CI runs on Linux).
 When('I press {string}', async ({ world }, keys: string) => {
-  await world.page.keyboard.press(keys)
+  await world.page.keyboard.press(keys.replace(/\bMod\b/, 'ControlOrMeta'))
   await world.settle(250)
 })
 
