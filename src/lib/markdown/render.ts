@@ -42,21 +42,38 @@ function createMarkdown(): MarkdownIt {
     highlight: (code, lang) => highlight(code.replace(/\n$/, ''), lang) ?? '',
   })
 
+  // Each block's line in the note (1-based, counting front matter), so the preview can
+  // scroll along with the editor. Blocks wrapped below carry it on their wrapper.
+  md.core.ruler.push('source_lines', (state) => {
+    const offset = (state.env as { lineOffset?: number }).lineOffset ?? 0
+    for (const t of state.tokens) if (t.map && t.block && t.nesting !== -1 && t.type !== 'inline') t.attrSet('data-line', String(t.map[0] + 1 + offset))
+  })
+  const lineOf = (token: { attrGet(name: string): string | number | null }) => {
+    const line = token.attrGet('data-line')
+    return line ? ` data-line="${line}"` : ''
+  }
+
   const fence = md.renderer.rules.fence!
   md.renderer.rules.fence = (tokens, idx, opts, env, self) => {
     const token = tokens[idx]
     const lang = token.info.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
     if (DIAGRAM_LANGS.has(lang)) {
-      return `<div class="diagram" data-kind="mermaid"><pre class="diagram-source">${md.utils.escapeHtml(token.content)}</pre></div>\n`
+      return `<div class="diagram" data-kind="mermaid"${lineOf(token)}><pre class="diagram-source">${md.utils.escapeHtml(token.content)}</pre></div>\n`
     }
+    const line = lineOf(token)
+    token.attrs = token.attrs?.filter(([k]) => k !== 'data-line') ?? null
     const inner = fence(tokens, idx, opts, env, self)
-    return `<div class="code-block" data-lang="${md.utils.escapeHtml(lang)}">${inner}</div>\n`
+    return `<div class="code-block" data-lang="${md.utils.escapeHtml(lang)}"${line}>${inner}</div>\n`
   }
 
   const codeBlock = md.renderer.rules.code_block!
-  md.renderer.rules.code_block = (tokens, idx, opts, env, self) => `<div class="code-block" data-lang="">${codeBlock(tokens, idx, opts, env, self)}</div>\n`
+  md.renderer.rules.code_block = (tokens, idx, opts, env, self) => {
+    const line = lineOf(tokens[idx])
+    tokens[idx].attrs = null
+    return `<div class="code-block" data-lang=""${line}>${codeBlock(tokens, idx, opts, env, self)}</div>\n`
+  }
 
-  md.renderer.rules.table_open = () => '<div class="table-wrap"><table>\n'
+  md.renderer.rules.table_open = (tokens, idx) => `<div class="table-wrap"${lineOf(tokens[idx])}><table>\n`
   md.renderer.rules.table_close = () => '</table></div>\n'
 
   md.use(katexPlugin, { enableFencedBlocks: true, throwOnError: false, trust: false })
@@ -130,9 +147,8 @@ export interface ParsedHeading {
  * callouts too — with the ids the rendered page gives them.
  */
 export function listHeadings(src: string): ParsedHeading[] {
-  const { body } = splitFrontmatter(src)
   // Front matter is cut off before parsing (invalid YAML is replaced by a block of the same height).
-  const offset = src.endsWith(body) ? src.slice(0, src.length - body.length).split('\n').length - 1 : 0
+  const { body, lines: offset } = splitFrontmatter(src)
   const env = { docPath: '/', root: null, resolve: () => null }
   const tokens = md.parse(body, env)
   const out: ParsedHeading[] = []
@@ -153,19 +169,21 @@ export function listHeadings(src: string): ParsedHeading[] {
 
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/
 
-function splitFrontmatter(src: string): { data: Record<string, unknown> | null; body: string } {
+/** The front matter's data, and the body after it (`lines`: how many lines it took). */
+function splitFrontmatter(src: string): { data: Record<string, unknown> | null; body: string; lines: number } {
   const m = FRONTMATTER.exec(src)
-  if (!m) return { data: null, body: src }
+  if (!m) return { data: null, body: src, lines: 0 }
+  const lines = m[0].split('\n').length - 1
   try {
     const data = loadYaml(m[1])
     if (data && typeof data === 'object' && !Array.isArray(data)) {
-      return { data: data as Record<string, unknown>, body: src.slice(m[0].length) }
+      return { data: data as Record<string, unknown>, body: src.slice(m[0].length), lines }
     }
   } catch {
-    // Invalid YAML: show it as a code block rather than dropping it.
-    return { data: null, body: '```yaml\n' + m[1] + '\n```\n' + src.slice(m[0].length) }
+    // Invalid YAML: show it as a code block rather than dropping it (the same number of lines).
+    return { data: null, body: '```yaml\n' + m[1] + '\n```\n' + src.slice(m[0].length), lines: 0 }
   }
-  return { data: null, body: src.slice(m[0].length) }
+  return { data: null, body: src.slice(m[0].length), lines }
 }
 
 /** A date (or date-time) from front matter, readable; the exact value on hover. */
@@ -295,12 +313,12 @@ function sanitize(html: string, env: RenderEnv): string {
 // ---------- public API ----------
 
 export async function renderMarkdown(src: string, env: RenderEnv): Promise<string> {
-  const { data, body } = splitFrontmatter(src)
+  const { data, body, lines } = splitFrontmatter(src)
   await prepareLanguages(body)
   const info = data ? noteInfo(data) : null
   // An OKF concept (it has a `type`): a summary card, and citations keyed to its sources.
   const okf = !!info?.type
-  const renderEnv: Record<string, unknown> = { ...env, okfSources: new Map(info?.sources.filter((s) => s.id).map((s) => [s.id!, s])) }
+  const renderEnv: Record<string, unknown> = { ...env, lineOffset: lines, okfSources: new Map(info?.sources.filter((s) => s.id).map((s) => [s.id!, s])) }
   let html = md.render(body, renderEnv)
   // Under a card, Properties only when they hold more than the card already shows.
   // A computation's own fields are in its panel.

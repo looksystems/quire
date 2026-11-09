@@ -4,7 +4,7 @@
 
 View › Edit Markdown (⌥⌘U), or the `</>` button in a pane's toolbar, turns the pane into a Markdown editor; the button becomes an eye to switch back. The editor has syntax highlighting, highlighted code blocks, list continuation, and find and replace (⌘F).
 
-**Edit on one side, read on the other:** split right (⌘D) with the same note in both panes. The reading side updates as you type.
+**Edit on one side, read on the other:** split right (⌘D) with the same note in both panes. The reading side updates as you type, and the two scroll together, line for line, whichever one you scroll.
 
 File › Open in Default Editor (⌘E) opens the note in your default app for Markdown files — handy when that's another editor.
 

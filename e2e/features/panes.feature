@@ -23,3 +23,13 @@ Feature: Panes, and getting back to them
     Then there are 2 panes
     And pane 1 shows "Guide"
     And pane 2 shows "Other"
+
+  Scenario: The editor and the preview of a note scroll together
+    Given a long note "Long.md" with 30 sections
+    And I open "Long.md"
+    When I choose "Split Right"
+    And I edit the note
+    And I scroll the editor to "## Section 20"
+    Then the preview shows "Section 20" at the top
+    When I scroll the preview to "Section 8"
+    Then the editor shows "## Section 8" at the top

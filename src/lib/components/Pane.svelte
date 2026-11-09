@@ -63,6 +63,8 @@
     onclose: () => void
     /** Copy this pane's note: as Markdown, rich text, or as context for an AI chat. */
     oncopy?: (what: CopyWhat) => void
+    /** You scrolled this pane (not it following another). */
+    onscrolled?: () => void
   }
 
   let {
@@ -88,6 +90,7 @@
     onsplit,
     onclose,
     oncopy,
+    onscrolled,
   }: Props = $props()
 
   let viewer: Viewer
@@ -132,6 +135,16 @@
   export const toggleGraph = () => (pane.graph = !pane.graph)
   export const focusEditor = () => editor?.focus()
   export const getScroll = () => viewer.getScroll()
+  /** The note's line at the top of the view, in the editor or the preview (see scrollsync.ts). */
+  export const topLine = () => (pane.source && editor ? editor.topLine() : viewer.topLine())
+  export const scrollToLine = (line: number) => (pane.source && editor ? editor.scrollToLine(line) : viewer.scrollToLine(line))
+
+  let section: HTMLElement
+  /** Scrolled: it leads only while you're using it (pointer over it, or typing in it). */
+  function progressed(p: number) {
+    doc.progress = p
+    if (section?.matches(':hover') || section?.contains(document.activeElement)) onscrolled?.()
+  }
   export const article = () => viewer.contentEl()
   export const scrollToAnchor = (id: string) => viewer.scrollToAnchor(id)
   export const openFind = () => (pane.source && editor ? editor.openFind() : viewer.openFind())
@@ -417,7 +430,7 @@
   })
 </script>
 
-<section class="pane" class:active class:multiple onpointerdowncapture={onfocus} onfocusin={onfocus}>
+<section class="pane" class:active class:multiple onpointerdowncapture={onfocus} onfocusin={onfocus} bind:this={section}>
   <header class="toolbar">
     {@render leading?.()}
     <button class="icon-btn" title="Back (⌘[)" aria-label="Back" disabled={!pane.canBack} onclick={() => go(-1)}>
@@ -602,7 +615,7 @@
           lines={settings.current.codeLineNumbers}
           onchange={doc.edited}
           onsave={() => void save()}
-          onprogress={(p) => (doc.progress = p)}
+          onprogress={progressed}
           complete={completion}
           onfiles={saveFiles}
         />
@@ -622,7 +635,7 @@
       {renderEmbed}
       {previewFor}
       onstats={(st) => (doc.words = st.words)}
-      onprogress={(p) => (doc.progress = p)}
+      onprogress={progressed}
       onquicklook={(a) => {
         const t = resolveLink(a)
         if (t) quickLook(t)

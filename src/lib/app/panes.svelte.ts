@@ -30,6 +30,30 @@ export class Panes {
     return this.views[this.activeId]
   }
 
+  #followedAt = new Map<string, number>()
+  #syncFrame = 0
+
+  /**
+   * You scrolled pane `id`: the same note open in the other mode (editor / preview)
+   * follows, line for line. A pane that just followed doesn't lead back.
+   */
+  scrolled(id: string) {
+    if (performance.now() - (this.#followedAt.get(id) ?? 0) < 150) return
+    cancelAnimationFrame(this.#syncFrame)
+    this.#syncFrame = requestAnimationFrame(() => {
+      const from = this.states.get(id)
+      if (!from?.file) return
+      const followers = this.showing(from.file).filter((p) => p.id !== id && p.source !== from.source && !p.graph)
+      if (!followers.length) return
+      const line = this.views[id]?.topLine()
+      if (line === undefined) return
+      for (const p of followers) {
+        this.#followedAt.set(p.id, performance.now())
+        this.views[p.id]?.scrollToLine(line)
+      }
+    })
+  }
+
   /** Panes showing `path`. */
   showing(path: string): PaneState[] {
     return [...this.states.values()].filter((p) => p.file === path)

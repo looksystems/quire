@@ -13,6 +13,7 @@
   import Lightbox, { type LightboxItem } from './Lightbox.svelte'
   import { settings } from '../settings.svelte'
   import type { LinkAction } from '../links'
+  import { END, lineAt, offsetOf, ordered, TOP, type Mark } from '../scrollsync'
 
   interface Props {
     zoom: number
@@ -71,11 +72,23 @@
     onstats?.({ words: countWords(content) })
   }
 
-  /** Each top-level block's HTML as rendered (before enhancement), to tell what changed. */
+  /**
+   * Each top-level block's HTML as rendered (before enhancement), to tell what changed.
+   * Without source lines: a line added above moves every block's line, not its content.
+   */
   let sources = new WeakMap<Element, string>()
+  const unlined = (html: string) => html.replace(/ data-line="\d+"/g, '')
   function recordSources() {
     sources = new WeakMap()
-    for (const el of content.children) sources.set(el, el.outerHTML)
+    for (const el of content.children) sources.set(el, unlined(el.outerHTML))
+  }
+
+  /** A kept block takes the source lines of its new rendering. */
+  function copyLines(to: Element, from: Element) {
+    const lined = (el: Element) => [el, ...el.querySelectorAll('[data-line]')].filter((e) => e.hasAttribute('data-line'))
+    const a = lined(to)
+    const b = lined(from)
+    if (a.length === b.length) a.forEach((el, i) => el.setAttribute('data-line', b[i].getAttribute('data-line')!))
   }
 
   /**
@@ -90,10 +103,13 @@
     tpl.innerHTML = newHtml
     const next = [...tpl.content.children]
     const old = [...content.children]
+    const same = (o: Element, n: Element) => sources.get(o) === unlined(n.outerHTML)
     let a = 0
-    while (a < old.length && a < next.length && sources.get(old[a]) === next[a].outerHTML) a++
+    while (a < old.length && a < next.length && same(old[a], next[a])) a++
     let b = 0
-    while (b < old.length - a && b < next.length - a && sources.get(old[old.length - 1 - b]) === next[next.length - 1 - b].outerHTML) b++
+    while (b < old.length - a && b < next.length - a && same(old[old.length - 1 - b], next[next.length - 1 - b])) b++
+    for (let i = 0; i < a; i++) copyLines(old[i], next[i])
+    for (let i = 1; i <= b; i++) copyLines(old[old.length - i], next[next.length - i])
     const removed = old.slice(a, old.length - b)
     const added = next.slice(a, next.length - b)
     if (!removed.length && !added.length) return
@@ -101,7 +117,7 @@
     const anchor = old[old.length - b] ?? null
     for (const el of removed) el.remove()
     for (const el of added) {
-      sources.set(el, el.outerHTML)
+      sources.set(el, unlined(el.outerHTML))
       content.insertBefore(el, anchor)
     }
     // Diagrams that went away.
@@ -149,6 +165,28 @@
   export function scrollToFraction(f: number) {
     if (!scroller) return
     scroller.scrollTop = f * (scroller.scrollHeight - scroller.clientHeight)
+  }
+
+  /** Rendered blocks and the lines they start at, down the scrolling content. */
+  function marks(): Mark[] {
+    const base = scroller.getBoundingClientRect().top - scroller.scrollTop
+    const blocks = [...content.querySelectorAll<HTMLElement>('[data-line]')].filter((el) => el.getClientRects().length)
+    return ordered(blocks.map((el) => ({ line: Number(el.dataset.line), top: el.getBoundingClientRect().top - base })))
+  }
+
+  /** The note's line at the top of the view (`TOP` / `END` at either end), to scroll an editor along. */
+  export function topLine(): number {
+    if (!scroller || !content) return TOP
+    if (scroller.scrollTop <= 0) return TOP
+    if (scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1) return END
+    return lineAt(marks(), scroller.scrollTop)
+  }
+
+  /** Scroll so the note's `line` is at the top (`TOP` / `END`: either end). */
+  export function scrollToLine(line: number) {
+    if (!scroller || !content) return
+    const max = scroller.scrollHeight - scroller.clientHeight
+    scroller.scrollTop = line === TOP ? 0 : line === END ? max : Math.min(max, offsetOf(marks(), line))
   }
 
   /** The rendered article (for print / export). */

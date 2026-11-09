@@ -19,6 +19,7 @@
   import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
   import { frontMatterSource, insertLink, tagSource, toggleMark, wikilinkSource, type CompletionData } from '../editing'
   import { tags as t } from '@lezer/highlight'
+  import { END, TOP } from '../scrollsync'
 
   interface Props {
     /** Text to start with (later changes from outside go through `setText`). */
@@ -248,6 +249,31 @@
     if (!view) return
     const s = view.scrollDOM
     s.scrollTop = f * (s.scrollHeight - s.clientHeight)
+  }
+
+  /** The (fractional) line at the top of the view (`TOP` / `END` at either end), to scroll a preview along. */
+  export function topLine(): number {
+    if (!view) return TOP
+    const s = view.scrollDOM
+    if (s.scrollTop <= 0) return TOP
+    if (s.scrollTop >= s.scrollHeight - s.clientHeight - 1) return END
+    const h = s.getBoundingClientRect().top - view.documentTop
+    const block = view.lineBlockAtHeight(h)
+    return view.state.doc.lineAt(block.from).number + Math.max(0, Math.min(1, (h - block.top) / Math.max(1, block.height)))
+  }
+
+  /** Scroll so (fractional) `line` is at the top (`TOP` / `END`: either end). */
+  export function scrollToLine(line: number) {
+    if (!view) return
+    const s = view.scrollDOM
+    const max = s.scrollHeight - s.clientHeight
+    if (line === TOP || line === END) return void (s.scrollTop = line === TOP ? 0 : max)
+    const doc = view.state.doc
+    const l = doc.line(Math.min(doc.lines, Math.max(1, Math.floor(line))))
+    // Partway down a long (wrapped) line: about as far into its text. CodeMirror places
+    // it once it has measured, where heights it hasn't drawn yet are only estimates.
+    const at = l.from + Math.round((line - l.number) * l.length)
+    view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: 0 }) })
   }
 
   /** Put the cursor on a (1-based) line and show it. */

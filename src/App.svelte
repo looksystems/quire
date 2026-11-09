@@ -259,6 +259,7 @@
               void panes.split(dir)
             }}
             onclose={() => void panes.close(id)}
+            onscrolled={() => panes.scrolled(id)}
             oncopy={(what) => {
               panes.activeId = id
               void w.handlers[COPY[what]]()
