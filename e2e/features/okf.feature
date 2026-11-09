@@ -25,6 +25,8 @@ Feature: Open Knowledge Format concepts
     And the card shows "Human-reviewed"
     When I undo the last change to my files
     Then "metrics/churn-rate.md" contains "status: draft"
+    When I redo the last change to my files
+    Then "metrics/churn-rate.md" contains "status: stable"
 
   Scenario: Adding a log entry for a concept
     Given I open "metrics/churn-rate.md"

@@ -225,9 +225,9 @@ When('I move {string} to the Trash', async ({ world }, rel: string) => {
   await world.app((w, entry) => w.files.trash(entry), world.entry(rel))
 })
 
-When('I undo the last change to my files', async ({ world }) => {
+When(/^I (undo|redo) the last change to my files$/, async ({ world }, dir: string) => {
   await world.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  await world.menu('Undo')
+  await world.menu(dir === 'undo' ? 'Undo' : 'Redo')
   await world.settle(400)
 })
 
@@ -578,6 +578,61 @@ Then('pane {int} shows {string}', async ({ world }, n: number, title: string) =>
       .nth(n - 1)
       .locator('.crumbs .last'),
   ).toHaveText(title)
+})
+
+// ---------- scrolling together ----------
+
+Given('a long note {string} with {int} sections', async ({ world }, rel: string, n: number) => {
+  const para = 'A paragraph long enough to wrap onto a second line in a narrow pane, so lines and pixels differ. '.repeat(3)
+  const sections = Array.from(
+    { length: n },
+    (_, i) => `## Section ${i + 1}\n\n${para}\n\n${i % 5 === 0 ? '| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |\n\n' : ''}`,
+  )
+  fs.writeFileSync(world.abs(rel), `---\ntitle: Long\n---\n# Long\n\n${sections.join('')}`)
+})
+
+const editorPane = (world: { page: import('@playwright/test').Page }) => world.page.locator('.pane:has(.doc-area:not(.hidden) .source-editor)')
+const previewPane = (world: { page: import('@playwright/test').Page }) => world.page.locator('.pane:has(.doc-area:not(.hidden) .viewer)')
+
+/** A heading by its text exactly ("Section 2" isn't "Section 20"). */
+const headingIn = (pane: import('@playwright/test').Locator, text: string) =>
+  pane.locator('h1, h2, h3, h4, h5, h6').filter({ hasText: new RegExp(`^\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) })
+
+/** How far `locator` is from the top of its scrolling view, in pixels. */
+const fromTop = (locator: import('@playwright/test').Locator, scroller: string) =>
+  locator.evaluate((el, sel) => el.getBoundingClientRect().top - el.closest(sel)!.getBoundingClientRect().top, scroller)
+
+When('I scroll the editor to {string}', async ({ world }, text: string) => {
+  // With the pointer over it, as when you scroll it yourself.
+  await editorPane(world).locator('.cm-scroller').hover()
+  await world.editor((view, text) => {
+    const at = view.state.doc.toString().indexOf(text)
+    const s = view.scrollDOM
+    s.scrollTop = view.lineBlockAt(at).top + (view.documentTop - s.getBoundingClientRect().top + s.scrollTop)
+  }, text)
+  await world.settle(300)
+})
+
+When('I scroll the preview to {string}', async ({ world }, text: string) => {
+  const pane = previewPane(world)
+  await pane.locator('.viewer').hover()
+  await headingIn(pane, text).evaluate((h) => {
+    const v = h.closest('.viewer')!
+    v.scrollTop += h.getBoundingClientRect().top - v.getBoundingClientRect().top
+  })
+  await world.settle(300)
+})
+
+Then('the preview shows {string} at the top', async ({ world }, text: string) => {
+  const heading = headingIn(previewPane(world), text)
+  await expect.poll(() => fromTop(heading, '.viewer').then(Math.abs)).toBeLessThan(30)
+})
+
+Then('the editor shows {string} at the top', async ({ world }, text: string) => {
+  const line = editorPane(world)
+    .locator('.cm-line')
+    .filter({ hasText: new RegExp(`^${text}$`) })
+  await expect.poll(() => fromTop(line, '.cm-scroller').then(Math.abs)).toBeLessThan(30)
 })
 
 When('I relaunch Quire', async ({ world }) => {

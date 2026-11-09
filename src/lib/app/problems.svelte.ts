@@ -128,9 +128,13 @@ export class ProblemsController {
           return void (await this.#rewrite(p.path, 'Fix Link', replaceOnLine(m, markup, next)))
         }
         case 'create': {
-          const made = await createNote(dirname(fix.path), basename(fix.path))
+          let made = await createNote(dirname(fix.path), basename(fix.path))
           await workspace.refresh()
-          this.w.edits.record({ label: 'Create Note', undo: async () => void (await trashPath(made)) })
+          this.w.edits.record({
+            label: 'Create Note',
+            undo: async () => void (await trashPath(made)),
+            redo: async () => void (made = await createNote(dirname(fix.path), basename(fix.path))),
+          })
           await this.w.panes.view().load(made)
           return notify(`Created “${basename(made)}”`, true)
         }

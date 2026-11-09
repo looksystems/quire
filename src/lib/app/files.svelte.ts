@@ -210,15 +210,25 @@ export class FileActions {
     edits.record({
       label: verb,
       undo: async () => {
-        if ((await pathKind(real)) === 'missing') throw `“${basename(real)}” is no longer there.`
-        if ((await pathKind(from)) !== 'missing') throw `“${basename(from)}” already exists.`
-        const back = dirname(real) === dirname(from) ? await renamePath(real, basename(from)) : await movePath(real, dirname(from))
-        this.#moved(real, back)
+        const back = await this.#putAt(real, from)
         await edits.undoLines(applied, mover(real, back))
-        if (workspace.has(back)) await tree.reveal(back)
+      },
+      redo: async () => {
+        const again = await this.#putAt(from, real)
+        await edits.editLines(applied.map((e) => ({ ...e, path: mover(real, again)(e.path) })))
       },
     })
     notify(msg, true)
+  }
+
+  /** Put a renamed or moved file or folder at `to` again (for ⌘Z / ⇧⌘Z); returns where it is. */
+  async #putAt(from: string, to: string): Promise<string> {
+    if ((await pathKind(from)) === 'missing') throw `“${basename(from)}” is no longer there.`
+    if ((await pathKind(to)) !== 'missing') throw `“${basename(to)}” already exists.`
+    const now = dirname(from) === dirname(to) ? await renamePath(from, basename(to)) : await movePath(from, dirname(to))
+    this.#moved(from, now)
+    if (this.w.workspace.has(now)) await this.w.workspace.tree.reveal(now)
+    return now
   }
 
   /** Headings in `path` were renamed (on save): offer to fix links to them. */
@@ -316,14 +326,20 @@ export class FileActions {
     workspace.tree.made.delete(entry.path)
     await workspace.refresh()
     if (trashed) {
-      const from = trashed
+      let inTrash: string | null = trashed
       this.w.edits.record({
         label: 'Move to Trash',
         undo: async () => {
-          await putBack(from, entry.path)
+          if (!inTrash) throw `Quire can’t find “${shownName(entry)}” in the Trash.`
+          await putBack(inTrash, entry.path)
           if (workspace.has(entry.path)) await workspace.tree.reveal(entry.path)
           // Reopen what was showing, where the pane is still empty.
           for (const [id, file] of reopen) if (panes.states.get(id) && !panes.states.get(id)!.file) await panes.views[id]?.load(file)
+        },
+        redo: async () => {
+          if (panes.dirtyFiles().some(hit)) throw 'it has unsaved changes.'
+          inTrash = await trashPath(entry.path)
+          for (const [id, file] of reopen) if (panes.states.get(id)?.file === file) panes.views[id]?.clear()
         },
       })
     }

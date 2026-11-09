@@ -126,16 +126,17 @@ export class QuireWindow {
     if (to !== from) this.ui.showSidebar('files')
   }
 
-  async undo() {
+  /** Take back the last change to your files (`undo`), or do it again (`redo`). */
+  async undo(dir: 'undo' | 'redo' = 'undo') {
     this.toasts.clear()
     try {
-      const label = await this.edits.undo()
-      if (!label) return this.notify('Nothing to undo')
+      const label = await this.edits[dir]()
+      if (!label) return this.notify(`Nothing to ${dir}`)
       await this.workspace.refresh()
-      this.notify(`Undid ${label}`)
+      this.notify(`${dir === 'undo' ? 'Undid' : 'Redid'} ${label}`)
     } catch (e) {
       const { label, error } = e as { label: string; error: unknown }
-      this.notify(`Couldn’t undo ${label}: ${error}`)
+      this.notify(`Couldn’t ${dir} ${label}: ${error}`)
     }
   }
 
@@ -146,7 +147,7 @@ export class QuireWindow {
       for (const id of this.panes.order) if (this.panes.views[id]?.editorHistory(dir)) return
     }
     if (el && (el.matches('input, textarea') || el.isContentEditable)) return void document.execCommand(dir)
-    if (dir === 'undo') await this.undo()
+    await this.undo(dir)
   }
 
   /** A Find in Files result: open the note at the match. */

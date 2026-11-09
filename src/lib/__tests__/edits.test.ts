@@ -70,6 +70,44 @@ describe('FileEdits', () => {
     await second
   })
 
+  it('redoes an undone step, and undoes it again', async () => {
+    await t.edits.rewrite('Fix', ['a.md'], (s) => s + '!')
+    await t.edits.undo()
+    expect(t.edits.canRedo).toBe(true)
+    expect(await t.edits.redo()).toBe('Fix')
+    expect(t.disk.get('a.md')).toBe('tag #old!')
+    expect(await t.edits.redo()).toBeNull()
+    expect(await t.edits.undo()).toBe('Fix')
+    expect(t.disk.get('a.md')).toBe('tag #old')
+  })
+
+  it('forgets what could be redone once something new is done', async () => {
+    await t.edits.rewrite('First', ['a.md'], (s) => s + '1')
+    await t.edits.undo()
+    await t.edits.rewrite('Second', ['c.md'], (s) => s + '2')
+    expect(t.edits.canRedo).toBe(false)
+    expect(await t.edits.redo()).toBeNull()
+  })
+
+  it('leaves files changed since alone when redoing, and says so', async () => {
+    await t.edits.rewrite('Fix', ['a.md'], (s) => s + '!')
+    await t.edits.undo()
+    t.disk.set('a.md', 'edited elsewhere')
+    await expect(t.edits.redo()).rejects.toEqual({ label: 'Fix', error: '1 file changed since and was left alone.' })
+    expect(t.disk.get('a.md')).toBe('edited elsewhere')
+  })
+
+  it('redoes steps of its own, and steps without a redo drop out', async () => {
+    const log: string[] = []
+    t.edits.record({ label: 'Plain', undo: async () => void log.push('undo plain') })
+    t.edits.record({ label: 'Move', undo: async () => void log.push('undo move'), redo: async () => void log.push('redo move') })
+    await t.edits.undo()
+    await t.edits.undo()
+    expect(await t.edits.redo()).toBe('Move')
+    expect(await t.edits.redo()).toBeNull()
+    expect(log).toEqual(['undo move', 'undo plain', 'redo move'])
+  })
+
   it('creates files, and undoing removes them', async () => {
     await t.edits.apply('Update index.md Files', [{ path: 'index.md', before: null, after: '# Index' }])
     expect(t.disk.get('index.md')).toBe('# Index')

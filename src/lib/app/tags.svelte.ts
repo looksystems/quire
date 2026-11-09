@@ -59,8 +59,11 @@ export class TagActions {
         count += renamed.count
         return renamed.count ? renamed.text : null
       },
-      // Undoing follows the tag back in Find in Files.
-      { onUndo: () => search.tag && key(search.tag) === key(to) && search.searchTag(from) },
+      // Undoing (and redoing) follows the tag in Find in Files.
+      {
+        onUndo: () => search.tag && key(search.tag) === key(to) && search.searchTag(from),
+        onRedo: () => search.tag && key(search.tag) === key(from) && search.searchTag(to),
+      },
     )
     if (r.error !== undefined) notify(`Couldn’t rename the tag: ${r.error}`)
     if (search.tag && key(search.tag) === key(from)) search.searchTag(to)

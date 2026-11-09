@@ -45,6 +45,10 @@ Feature: Renaming, moving and deleting
     And I undo the last change to my files
     Then "Guide.md" exists
     And "Index.md" contains "[[Guide#Getting Started|start here]]"
+    When I redo the last change to my files
+    Then "Handbook.md" exists
+    And "Guide.md" does not exist
+    And "Index.md" contains "[[Handbook#Getting Started|start here]]"
 
   Scenario: Trashing a note that others link to asks first
     Given I will answer "Move to Trash"
@@ -54,3 +58,5 @@ Feature: Renaming, moving and deleting
     And "Guide.md" does not exist
     When I undo the last change to my files
     Then "Guide.md" exists
+    When I redo the last change to my files
+    Then "Guide.md" does not exist

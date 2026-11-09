@@ -30,9 +30,9 @@ Wikilinks keep their heading and alias, and stay as plain names while the name i
 
 Move to Trash asks first when the folder isn't empty (counting hidden files, not just what the sidebar shows), when other notes link to it, or when it has unsaved changes.
 
-## Undo
+## Undo and redo
 
-**Edit › Undo (⌘Z)** — when you're not typing in the editor or a text field — undoes the last change to your files: a rename, move or Move to Trash (including the links it updated), a tag rename, a fix from the Problems list, Mark Verified, a log entry or an index update. The message that appears after each has an **Undo** button too.
+**Edit › Undo (⌘Z)** — when you're not typing in the editor or a text field — undoes the last change to your files: a rename, move or Move to Trash (including the links it updated), a tag rename, a fix from the Problems list, Mark Verified, a log entry or an index update. The message that appears after each has an **Undo** button too. **Edit › Redo (⇧⌘Z)** does it again, until you make another change. Neither touches a file that has changed since (in another app, say); the message says so.
 
 ## Tags
 

@@ -5,8 +5,8 @@
  *
  * - notes with unsaved edits are never changed (they're reported as skipped);
  * - open panes showing a changed note show the new text;
- * - each change is one step for ⌘Z, and undoing only puts back files nobody has
- *   changed since (the rest are left alone, and said so).
+ * - each change is one step for ⌘Z (and ⇧⌘Z to do it again), and undoing or redoing
+ *   only touches files nobody has changed since (the rest are left alone, and said so).
  *
  * File access comes in through `EditsIO`, so this has no idea it's in an app (and the
  * tests give it a pretend file system).
@@ -39,11 +39,13 @@ export interface EditsIO {
   changed(paths: string[]): Promise<void>
 }
 
-/** Something ⌘Z can take back. `undo` throws a message when it can't. */
+/** Something ⌘Z can take back, and ⇧⌘Z do again. Each throws a message when it can't. */
 export interface UndoStep {
   /** "Rename Tag", "Fix Link"… for messages. */
   label: string
   undo: () => Promise<void>
+  /** Do it again after an undo; without one, the step can't be redone. */
+  redo?: () => Promise<void>
 }
 
 export interface Applied {
@@ -56,8 +58,10 @@ export interface Applied {
 }
 
 export interface StepOptions {
-  /** Run after ⌘Z takes the step back (to follow a renamed tag in search, say). */
+  /** Run after ⌘Z takes the step back (to follow a renamed tag in search, say)… */
   onUndo?: () => void
+  /** …and after ⇧⌘Z does it again. */
+  onRedo?: () => void
 }
 
 const MAX_UNDO = 30
@@ -65,6 +69,7 @@ const files = (n: number) => (n === 1 ? '1 file' : `${n} files`)
 
 export class FileEdits {
   #undo: UndoStep[] = []
+  #redo: UndoStep[] = []
 
   constructor(private io: EditsIO) {}
 
@@ -115,26 +120,35 @@ export class FileEdits {
       label,
       undo: async () => {
         try {
-          await this.#putBack(changes)
+          await this.#put(changes, 'before')
         } finally {
           opts.onUndo?.()
+        }
+      },
+      redo: async () => {
+        try {
+          await this.#put(changes, 'after')
+        } finally {
+          opts.onRedo?.()
         }
       },
     })
   }
 
-  /** Undo whole-file changes, keeping files someone has changed since. */
-  async #putBack(changes: Change[]) {
+  /** Put files back as they were `before` (undo) or `after` (redo), keeping files someone has changed since. */
+  async #put(changes: Change[], to: 'before' | 'after') {
+    const from = to === 'before' ? 'after' : 'before'
     const left: string[] = []
     const back: string[] = []
     for (const c of changes) {
       const now = await this.io.read(c.path).catch(() => null)
-      if (now !== c.after || this.io.isDirty(c.path)) {
+      if (now !== c[from] || this.io.isDirty(c.path)) {
         left.push(c.path)
         continue
       }
-      if (c.before === null) await this.io.remove(c.path)
-      else await this.io.write(c.path, c.before)
+      const text = c[to]
+      if (text === null) await this.io.remove(c.path)
+      else await this.io.write(c.path, text)
       back.push(c.path)
     }
     if (back.length) await this.io.changed(back)
@@ -167,14 +181,19 @@ export class FileEdits {
 
   // ---------- ⌘Z ----------
 
-  /** Add a step of your own (a rename, a new note…). */
+  /** Add a step of your own (a rename, a new note…). A new step ends what can be redone. */
   record(step: UndoStep) {
     this.#undo.push(step)
     if (this.#undo.length > MAX_UNDO) this.#undo.shift()
+    this.#redo = []
   }
 
   get canUndo(): boolean {
     return this.#undo.length > 0
+  }
+
+  get canRedo(): boolean {
+    return this.#redo.length > 0
   }
 
   /** Take back the last step. Returns its label (null: nothing to undo); throws `{ label, error }` when it can't. */
@@ -186,6 +205,20 @@ export class FileEdits {
     } catch (error) {
       throw { label: step.label, error }
     }
+    if (step.redo) this.#redo.push(step)
+    return step.label
+  }
+
+  /** Do the last undone step again. Returns its label (null: nothing to redo); throws `{ label, error }` when it can't. */
+  async redo(): Promise<string | null> {
+    const step = this.#redo.pop()
+    if (!step) return null
+    try {
+      await step.redo!()
+    } catch (error) {
+      throw { label: step.label, error }
+    }
+    this.#undo.push(step)
     return step.label
   }
 }
