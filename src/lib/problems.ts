@@ -12,7 +12,17 @@ import type { BrokenLink } from './notes.svelte'
 import { computationIssues, computationSpec, isComputation } from './computation'
 import { slugify } from './markdown/slug'
 
-export type ProblemKind = 'computation' | 'broken-link' | 'broken-heading' | 'orphan' | 'missing-type' | 'stale' | 'uncited-source' | 'unknown-citation' | 'index-missing' | 'index-outdated'
+export type ProblemKind =
+  | 'computation'
+  | 'broken-link'
+  | 'broken-heading'
+  | 'orphan'
+  | 'missing-type'
+  | 'stale'
+  | 'uncited-source'
+  | 'unknown-citation'
+  | 'index-missing'
+  | 'index-outdated'
 
 /** What a fix does (carried out by the app, with undo). */
 export type Fix =
@@ -82,7 +92,11 @@ const DAY = 86_400_000
 /** Without a stale_after interval to go by, re-verified concepts go stale again after this. */
 export const DEFAULT_FRESH_DAYS = 90
 
-const norm = (s: string) => s.toLowerCase().replace(/\.(md|markdown)$/i, '').replace(/[\s_-]+/g, '')
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\.(md|markdown)$/i, '')
+    .replace(/[\s_-]+/g, '')
 
 /** A note the broken link probably meant: one with the same (or nearly the same) name or title. */
 function likelyTarget(ctx: ProblemContext, b: BrokenLink): string | null {
@@ -143,7 +157,8 @@ function missingTypes(ctx: ProblemContext, okf: string[]): Problem[] {
     }
     const [best, second] = [...counts].sort((a, b) => b[1] - a[1])
     const p: Problem = { kind: 'missing-type', path, line: keyLine(ctx, path, /^type\s*:/) ?? 1, message: 'No type' }
-    if (best && (!second || best[1] > second[1])) p.fix = { kind: 'set-type', type: best[0], label: `Set Type to “${best[0]}”`, detail: `Like the other notes in “${basename(dirname(path))}”` }
+    if (best && (!second || best[1] > second[1]))
+      p.fix = { kind: 'set-type', type: best[0], label: `Set Type to “${best[0]}”`, detail: `Like the other notes in “${basename(dirname(path))}”` }
     out.push(p)
   }
   return out
@@ -189,10 +204,18 @@ async function citations(ctx: ProblemContext, okf: string[]): Promise<Problem[]>
     const lines = text.split('\n')
     let body = 0
     if (lines[0]?.trim() === '---') body = lines.findIndex((l, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(l)) + 1
-    const bodyText = lines.slice(body).join('\n').replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
+    const bodyText = lines
+      .slice(body)
+      .join('\n')
+      .replace(/^(```|~~~)[\s\S]*?^\1/gm, '')
     for (const id of ids) {
       if (new RegExp(`\\[\\^${escapeRe(id)}\\](?!:)`).test(bodyText)) continue
-      out.push({ kind: 'uncited-source', path, line: keyLine(ctx, path, new RegExp(`\\bid\\s*:\\s*["']?${escapeRe(id)}["']?\\s*(,|}|$)`)), message: `Source “${id}” is never cited` })
+      out.push({
+        kind: 'uncited-source',
+        path,
+        line: keyLine(ctx, path, new RegExp(`\\bid\\s*:\\s*["']?${escapeRe(id)}["']?\\s*(,|}|$)`)),
+        message: `Source “${id}” is never cited`,
+      })
     }
     const defined = new Set([...bodyText.matchAll(/^\[\^([^\]\s]+)\]:/gm)].map((m) => m[1]))
     const seen = new Set<string>()
@@ -220,7 +243,12 @@ function unlisted(ctx: ProblemContext, dir: string, text: string): string[] {
     }
     if (!h || /^[a-z][a-z0-9+.-]*:/i.test(h)) return
     const abs = h.startsWith('/') ? join(ctx.bundleRoot(join(dir, 'index.md')) ?? ctx.root, h) : join(dir, h)
-    linked.add(abs.replace(/\/(index\.md)?$/i, '').replace(/\.md$/i, '').toLowerCase())
+    linked.add(
+      abs
+        .replace(/\/(index\.md)?$/i, '')
+        .replace(/\.md$/i, '')
+        .toLowerCase(),
+    )
   }
   for (const m of text.matchAll(/\]\(\s*(<[^>]*>|[^)\s]+)/g)) add(m[1])
   for (const m of text.matchAll(/\[\[([^\]|#]+)/g)) add(m[1])
@@ -260,7 +288,12 @@ async function indexFiles(ctx: ProblemContext, okf: string[]): Promise<Problem[]
       if (!missing.length) continue
       const after = mergeIndex(before, folderIndex(ctx.notes, ctx.info, dir))
       const names = missing.slice(0, 2).join(', ') + (missing.length > 2 ? ` and ${missing.length - 2} more` : '')
-      out.push({ kind: 'index-outdated', path, message: `index.md in “${name}” doesn’t list ${names}`, fix: { kind: 'index', before, after, label: 'Update index.md…' } })
+      out.push({
+        kind: 'index-outdated',
+        path,
+        message: `index.md in “${name}” doesn’t list ${names}`,
+        fix: { kind: 'index', before, after, label: 'Update index.md…' },
+      })
     }
   }
   return out
@@ -277,10 +310,16 @@ async function computations(ctx: ProblemContext, okf: string[]): Promise<Problem
     const body = text.replace(/^---\n[\s\S]*?\n(---|\.\.\.)[ \t]*(\n|$)/, '')
     const spec = computationSpec(info.data, body)
     // With a `computation:` file, its parameters can't be checked against it here.
-    for (const message of computationIssues(spec, spec.computationPath ? undefined : spec.code).filter((m) => !(spec.computationPath && m.startsWith('No computation'))))
+    for (const message of computationIssues(spec, spec.computationPath ? undefined : spec.code).filter(
+      (m) => !(spec.computationPath && m.startsWith('No computation')),
+    ))
       out.push({ kind: 'computation', path, line: keyLine(ctx, path, /^(runtime|parameters|executor|attester)\s*:/), message })
     const where = (p: string) => (p.startsWith('/') ? join(ctx.bundleRoot(path) ?? ctx.root, p) : join(dirname(path), p))
-    for (const [label, key, p] of [['Executor', 'executor', spec.executor.resource], ['Attester', 'attester', spec.attester.resource], ['Computation file', 'computation', spec.computationPath]] as const) {
+    for (const [label, key, p] of [
+      ['Executor', 'executor', spec.executor.resource],
+      ['Attester', 'attester', spec.attester.resource],
+      ['Computation file', 'computation', spec.computationPath],
+    ] as const) {
       if (!p || /^[a-z][a-z0-9+.-]*:/i.test(p) || !ctx.exists) continue
       const file = where(decodeURIComponent(p))
       if (!ctx.exists(file)) out.push({ kind: 'computation', path, line: keyLine(ctx, path, new RegExp(`^${key}\\s*:`)), message: `${label} ${p} not found` })
@@ -361,14 +400,21 @@ export async function findProblems(ctx: ProblemContext): Promise<Problem[]> {
   const texts = new Map<string, Promise<string | null>>()
   const readFile = ctx.read
   const read = (p: string) => {
-    if (!texts.has(p)) texts.set(p, readFile(p).catch(() => null))
+    if (!texts.has(p))
+      texts.set(
+        p,
+        readFile(p).catch(() => null),
+      )
     return texts.get(p)!
   }
-  ctx = { ...ctx, read: async (p) => {
-    const t = await read(p)
-    if (t === null) throw new Error(`can’t read ${p}`)
-    return t
-  } }
+  ctx = {
+    ...ctx,
+    read: async (p) => {
+      const t = await read(p)
+      if (t === null) throw new Error(`can’t read ${p}`)
+      return t
+    },
+  }
   const okf = ctx.notes.filter((p) => ctx.isOkf(p))
   return [
     ...brokenLinks(ctx),

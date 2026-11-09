@@ -33,7 +33,10 @@
       type: type.trim(),
       title: title.trim(),
       description: description.trim(),
-      tags: tags.split(/[,\s]+/).map((t) => t.replace(/^#/, '')).filter(Boolean),
+      tags: tags
+        .split(/[,\s]+/)
+        .map((t) => t.replace(/^#/, ''))
+        .filter(Boolean),
     })
     busy = false
   }
@@ -57,34 +60,34 @@
   }}
 >
   <div role="dialog" aria-modal="true" aria-label="New concept">
-  <form class="nc" onsubmit={submit}>
-    <h2>New Concept</h2>
-    <p class="nc-where">In <strong>{folder}</strong> · recorded as written by <code>{actor}</code>, status draft</p>
-    <label>
-      <span>Type</span>
-      <input bind:this={first} bind:value={type} list="nc-types" placeholder="Metric, BigQuery Table, Playbook…" spellcheck="false" autocomplete="off" />
-      <datalist id="nc-types">
-        {#each types as t (t)}<option value={t}></option>{/each}
-      </datalist>
-    </label>
-    <label>
-      <span>Title</span>
-      <input bind:value={title} placeholder="Monthly Revenue" spellcheck="true" autocomplete="off" />
-    </label>
-    <label>
-      <span>Description</span>
-      <input bind:value={description} placeholder="One sentence about what it is" spellcheck="true" autocomplete="off" />
-    </label>
-    <label>
-      <span>Tags</span>
-      <input bind:value={tags} placeholder="finance, revenue" spellcheck="false" autocomplete="off" />
-    </label>
-    {#if error}<p class="nc-error">{error}</p>{/if}
-    <div class="nc-actions">
-      <button type="button" class="btn" onclick={onclose}>Cancel</button>
-      <button type="submit" class="btn primary" disabled={!ready || busy}>Create</button>
-    </div>
-  </form>
+    <form class="nc" onsubmit={submit}>
+      <h2>New Concept</h2>
+      <p class="nc-where">In <strong>{folder}</strong> · recorded as written by <code>{actor}</code>, status draft</p>
+      <label>
+        <span>Type</span>
+        <input bind:this={first} bind:value={type} list="nc-types" placeholder="Metric, BigQuery Table, Playbook…" spellcheck="false" autocomplete="off" />
+        <datalist id="nc-types">
+          {#each types as t (t)}<option value={t}></option>{/each}
+        </datalist>
+      </label>
+      <label>
+        <span>Title</span>
+        <input bind:value={title} placeholder="Monthly Revenue" spellcheck="true" autocomplete="off" />
+      </label>
+      <label>
+        <span>Description</span>
+        <input bind:value={description} placeholder="One sentence about what it is" spellcheck="true" autocomplete="off" />
+      </label>
+      <label>
+        <span>Tags</span>
+        <input bind:value={tags} placeholder="finance, revenue" spellcheck="false" autocomplete="off" />
+      </label>
+      {#if error}<p class="nc-error">{error}</p>{/if}
+      <div class="nc-actions">
+        <button type="button" class="btn" onclick={onclose}>Cancel</button>
+        <button type="submit" class="btn primary" disabled={!ready || busy}>Create</button>
+      </div>
+    </form>
   </div>
 </div>
 

@@ -38,12 +38,17 @@ export function renameTagInText(text: string, from: string, to: string): { text:
         const key = /^(tags?)\s*:(.*)$/i.exec(line)
         if (key) {
           inList = !key[2].trim()
-          lines[n] = line.replace(/^([^:]*:)(.*)$/, (_, k: string, rest: string) => k + rest.replace(/(^|[[,\s])(["']?)#?([^,[\]"'\s]+)\2/gu, (m, pre: string, q: string, tag: string) => {
-            const next = renamed(tag, from, to)
-            if (next === null) return m
-            count++
-            return `${pre}${q}${next}${q}`
-          }))
+          lines[n] = line.replace(
+            /^([^:]*:)(.*)$/,
+            (_, k: string, rest: string) =>
+              k +
+              rest.replace(/(^|[[,\s])(["']?)#?([^,[\]"'\s]+)\2/gu, (m, pre: string, q: string, tag: string) => {
+                const next = renamed(tag, from, to)
+                if (next === null) return m
+                count++
+                return `${pre}${q}${next}${q}`
+              }),
+          )
         } else if (inList && /^\s*-\s/.test(line)) {
           lines[n] = line.replace(/^(\s*-\s*)(["']?)#?([^"'\s]+)\2(\s*)$/, (m, pre: string, q: string, tag: string, post: string) => {
             const next = renamed(tag, from, to)

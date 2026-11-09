@@ -34,21 +34,8 @@
     /** Shown after the note, inside the scroll area (backlinks). Not part of the document. */
     footer?: Snippet
   }
-  let {
-    zoom,
-    readable,
-    onlink,
-    onlinkmenu,
-    onoutline,
-    onactiveheading,
-    renderEmbed,
-    previewFor,
-    onstats,
-    onprogress,
-    onquicklook,
-    ontag,
-    footer,
-  }: Props = $props()
+  let { zoom, readable, onlink, onlinkmenu, onoutline, onactiveheading, renderEmbed, previewFor, onstats, onprogress, onquicklook, ontag, footer }: Props =
+    $props()
 
   let scroller: HTMLDivElement
   let content: HTMLElement
@@ -311,14 +298,12 @@
     }
   }
 
-  const PLAY_ICON =
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>'
+  const PLAY_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>'
   const POST_ICON =
     '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 5.5h14M5 10h14M5 14.5h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M16.5 14.5l2.5 3 2.5-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" transform="translate(-2 1)"/></svg>'
 
   const isDark = () =>
-    document.documentElement.dataset.theme === 'dark' ||
-    (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)
+    document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)
 
   /** Social embeds report their content height via postMessage; size their frames to fit. */
   function onEmbedMessage(ev: MessageEvent) {
@@ -334,10 +319,13 @@
     }
     const d = data as Record<string, any>
     const height =
-      d?.['twttr.embed']?.method === 'twttr.private.resize' ? d['twttr.embed'].params?.[0]?.height
-      : d?.type === 'MEASURE' ? d.details?.height
-      : d?.type === 'resize.embed' ? d.data
-      : undefined
+      d?.['twttr.embed']?.method === 'twttr.private.resize'
+        ? d['twttr.embed'].params?.[0]?.height
+        : d?.type === 'MEASURE'
+          ? d.details?.height
+          : d?.type === 'resize.embed'
+            ? d.data
+            : undefined
     if (typeof height !== 'number' || !(height > 40) || height > 5000) return
     for (const frame of content?.querySelectorAll<HTMLIFrameElement>('.embed-frame.is-post iframe') ?? []) {
       if (frame.contentWindow === ev.source) frame.parentElement!.style.height = `${Math.ceil(height)}px`
@@ -442,9 +430,7 @@
         void loadSiteCard(el, url)
         continue
       }
-      el.innerHTML =
-        `<button type="button" class="site-load">Show preview` +
-        `<span class="site-load-host">${escapeHtml(hostOf(url))}</span></button>`
+      el.innerHTML = `<button type="button" class="site-load">Show preview` + `<span class="site-load-host">${escapeHtml(hostOf(url))}</span></button>`
       el.querySelector('button')!.addEventListener('click', (ev) => {
         ev.stopPropagation()
         void loadSiteCard(el, url)
@@ -777,7 +763,11 @@
           const tmp = document.createElement('div')
           tmp.innerHTML = r.html
           if (r.anchor) extractSection(tmp, r.anchor)
-          tmp.querySelectorAll('.diagram').forEach((d) => d.replaceWith(Object.assign(document.createElement('p'), { className: 'preview-note', textContent: 'Diagram — open the note to view' })))
+          tmp
+            .querySelectorAll('.diagram')
+            .forEach((d) =>
+              d.replaceWith(Object.assign(document.createElement('p'), { className: 'preview-note', textContent: 'Diagram — open the note to view' })),
+            )
           body = tmp.innerHTML
         }
       }
@@ -829,7 +819,11 @@
     await tick()
     runFind(false)
     if (!matches.length) return
-    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim()
     const want = norm(context)
     const scored = matches.map((r, i) => {
       const block = r.startContainer.parentElement?.closest('p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, pre, dd, dt')
@@ -896,8 +890,7 @@
     const q = query.toLowerCase()
     if (q && content) {
       const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, {
-        acceptNode: (n) =>
-          n.parentElement?.closest('.katex-mathml, .copy-btn, .diagram-source') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+        acceptNode: (n) => (n.parentElement?.closest('.katex-mathml, .copy-btn, .diagram-source') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
       })
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const text = n.textContent!.toLowerCase()
@@ -961,10 +954,14 @@
       />
       <span class="find-count">{count ? `${current + 1} of ${count}` : query ? 'No results' : ''}</span>
       <button class="icon-btn" title="Previous (⇧⌘G)" onclick={() => findNext(-1)} aria-label="Previous match">
-        <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <svg viewBox="0 0 16 16" width="14" height="14"
+          ><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg
+        >
       </button>
       <button class="icon-btn" title="Next (⌘G)" onclick={() => findNext(1)} aria-label="Next match">
-        <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <svg viewBox="0 0 16 16" width="14" height="14"
+          ><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg
+        >
       </button>
       <button class="icon-btn" title="Close (Esc)" onclick={closeFind} aria-label="Close find">
         <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
@@ -1001,7 +998,7 @@
       style:width="{preview.width}px"
       onmouseenter={() => clearTimeout(hideTimer)}
       onmouseleave={() => hidePreview()}
-      onclick={onclick}
+      {onclick}
     >
       {@html preview.html}
     </div>

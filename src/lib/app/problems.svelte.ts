@@ -137,7 +137,9 @@ export class ProblemsController {
         case 'set-type':
           return void (await this.#rewrite(p.path, 'Set Type', (t) => setField(t, 'type', fix.type)))
         case 'verify':
-          return void (await this.#rewrite(p.path, 'Mark Verified', (t) => setField(addVerified(t, this.w.okf.actor(), nowIso()), 'stale_after', fix.staleAfter)))
+          return void (await this.#rewrite(p.path, 'Mark Verified', (t) =>
+            setField(addVerified(t, this.w.okf.actor(), nowIso()), 'stale_after', fix.staleAfter),
+          ))
         case 'index': {
           if (this.w.panes.isDirty(p.path)) return notify('Save the index.md you’re editing first')
           const before = workspace.index.files.includes(p.path) ? await readText(p.path) : null

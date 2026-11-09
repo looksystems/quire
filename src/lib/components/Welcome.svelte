@@ -75,7 +75,9 @@
         {#each recent as r (r.path)}
           <li>
             <button class="recent-remove" title="Remove from Recent" aria-label="Remove {basename(r.path)} from Recent" onclick={() => onremoverecent(r)}>
-              <svg viewBox="0 0 16 16" width="11" height="11"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+              <svg viewBox="0 0 16 16" width="11" height="11"
+                ><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg
+              >
             </button>
             <button onclick={(e) => onrecent(r, e)} title={r.path}>
               <span class="kind">{r.kind === 'folder' ? '📁' : '📄'}</span>

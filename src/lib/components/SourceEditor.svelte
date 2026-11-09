@@ -6,7 +6,16 @@
   import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
   import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
   import { languages } from '@codemirror/language-data'
-  import { findNext as cmFindNext, findPrevious, highlightSelectionMatches, openSearchPanel, closeSearchPanel, searchPanelOpen, search, searchKeymap } from '@codemirror/search'
+  import {
+    findNext as cmFindNext,
+    findPrevious,
+    highlightSelectionMatches,
+    openSearchPanel,
+    closeSearchPanel,
+    searchPanelOpen,
+    search,
+    searchKeymap,
+  } from '@codemirror/search'
   import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
   import { frontMatterSource, insertLink, tagSource, toggleMark, wikilinkSource, type CompletionData } from '../editing'
   import { tags as t } from '@lezer/highlight'
@@ -55,7 +64,14 @@
   const theme = EditorView.theme({
     '&': { height: '100%', color: 'var(--fg)', backgroundColor: 'var(--bg)' },
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.65', overflow: 'auto' },
-    '.cm-content': { padding: '28px 0 40vh', caretColor: 'var(--accent)', maxWidth: 'var(--editor-max, calc(var(--doc-width, 780px) * var(--zoom, 1) + 96px))', margin: '0 auto', width: '100%', boxSizing: 'border-box' },
+    '.cm-content': {
+      padding: '28px 0 40vh',
+      caretColor: 'var(--accent)',
+      maxWidth: 'var(--editor-max, calc(var(--doc-width, 780px) * var(--zoom, 1) + 96px))',
+      margin: '0 auto',
+      width: '100%',
+      boxSizing: 'border-box',
+    },
     '.cm-line': { padding: '0 32px' },
     '&.cm-focused': { outline: 'none' },
     '.cm-cursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },
@@ -69,7 +85,13 @@
     '.cm-matchingBracket': { backgroundColor: 'var(--active)', outline: 'none' },
     '.cm-panels': { backgroundColor: 'var(--bg-elev)', color: 'var(--fg)', fontFamily: 'var(--font-ui)' },
     '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
-    '.cm-tooltip': { backgroundColor: 'var(--bg-elev)', border: '1px solid var(--border)', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,.18)', overflow: 'hidden' },
+    '.cm-tooltip': {
+      backgroundColor: 'var(--bg-elev)',
+      border: '1px solid var(--border)',
+      borderRadius: '8px',
+      boxShadow: '0 8px 24px rgba(0,0,0,.18)',
+      overflow: 'hidden',
+    },
     '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-ui)', fontSize: '13px', maxHeight: '16em', minWidth: '220px', padding: '4px' },
     '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '3px 8px', borderRadius: '5px', lineHeight: '1.5' },
     '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent)', color: 'var(--accent-fg, #fff)' },

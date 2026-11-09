@@ -6,7 +6,6 @@ import { combine, parseFilters, type CombineMode, type FilterQuery } from './que
 /** `#tag` (alone) searches by tag instead of text. */
 export const TAG_QUERY = /^#([\p{L}\p{N}_\-/]+)$/u
 
-
 /** Find-in-Files state for one window (kept while the sidebar switches tabs). */
 export class SearchState {
   query = $state('')

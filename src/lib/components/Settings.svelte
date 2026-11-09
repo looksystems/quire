@@ -109,7 +109,13 @@
       <span class="label">Font</span>
       <div class="segmented" role="radiogroup" aria-label="Font">
         {#each fonts as f (f.id)}
-          <button role="radio" aria-checked={s.font === f.id} class:on={s.font === f.id} style:font-family={FONT_STACKS[f.id]} onclick={() => settings.set('font', f.id)}>{f.label}</button>
+          <button
+            role="radio"
+            aria-checked={s.font === f.id}
+            class:on={s.font === f.id}
+            style:font-family={FONT_STACKS[f.id]}
+            onclick={() => settings.set('font', f.id)}>{f.label}</button
+          >
         {/each}
       </div>
     </div>
@@ -127,8 +133,13 @@
       <span class="label">Page width</span>
       <div class="segmented" role="radiogroup" aria-label="Page width">
         {#each [['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide'], ['full', 'Full'], ['custom', 'Custom']] as [id, text] (id)}
-          <button role="radio" aria-checked={s.pageWidth === id} class:on={s.pageWidth === id} title={id in PAGE_WIDTHS ? `${PAGE_WIDTHS[id as 'narrow']}px` : id === 'full' ? 'As wide as the pane' : ''}
-            onclick={() => settings.set('pageWidth', id as PageWidth)}>{text}</button>
+          <button
+            role="radio"
+            aria-checked={s.pageWidth === id}
+            class:on={s.pageWidth === id}
+            title={id in PAGE_WIDTHS ? `${PAGE_WIDTHS[id as 'narrow']}px` : id === 'full' ? 'As wide as the pane' : ''}
+            onclick={() => settings.set('pageWidth', id as PageWidth)}>{text}</button
+          >
         {/each}
       </div>
     </div>
@@ -140,30 +151,49 @@
       </label>
     {/if}
     <div class="sample" style:font-family={FONT_STACKS[s.font]} style:font-size="{s.fontSize}px" style:line-height={s.lineHeight}>
-      <strong>The quick brown fox</strong> jumps over the lazy dog. A quire is a gathering of folded sheets, stitched
-      together along the fold to make a section of a book.
+      <strong>The quick brown fox</strong> jumps over the lazy dog. A quire is a gathering of folded sheets, stitched together along the fold to make a section of
+      a book.
     </div>
-    <p class="hint">How wide the text gets in notes and the editor: {s.pageWidth === 'full' ? 'as wide as the pane' : `up to ${s.pageWidth === 'custom' ? s.width : PAGE_WIDTHS[s.pageWidth]}px (scaled with zoom)`}. Also View ▸ Page Width; ⌥⌘W toggles Full.</p>
-    <label class="check"><input type="checkbox" checked={s.noteTitles} onchange={(e) => settings.set('noteTitles', e.currentTarget.checked)} /> Show notes by their title</label>
-    <p class="hint">Uses the <code>title</code> in a note's front matter (OKF, Jekyll, Hugo…) in the sidebar, tabs, Quick Open and the graph, instead of its file name.</p>
+    <p class="hint">
+      How wide the text gets in notes and the editor: {s.pageWidth === 'full'
+        ? 'as wide as the pane'
+        : `up to ${s.pageWidth === 'custom' ? s.width : PAGE_WIDTHS[s.pageWidth]}px (scaled with zoom)`}. Also View ▸ Page Width; ⌥⌘W toggles Full.
+    </p>
+    <label class="check"
+      ><input type="checkbox" checked={s.noteTitles} onchange={(e) => settings.set('noteTitles', e.currentTarget.checked)} /> Show notes by their title</label
+    >
+    <p class="hint">
+      Uses the <code>title</code> in a note's front matter (OKF, Jekyll, Hugo…) in the sidebar, tabs, Quick Open and the graph, instead of its file name.
+    </p>
   </section>
 
   <section>
     <h2>Code</h2>
-    <label class="check"><input type="checkbox" checked={s.codeWrap} onchange={(e) => settings.set('codeWrap', e.currentTarget.checked)} /> Wrap long lines</label>
-    <label class="check"><input type="checkbox" checked={s.codeLineNumbers} onchange={(e) => settings.set('codeLineNumbers', e.currentTarget.checked)} /> Show line numbers</label>
+    <label class="check"
+      ><input type="checkbox" checked={s.codeWrap} onchange={(e) => settings.set('codeWrap', e.currentTarget.checked)} /> Wrap long lines</label
+    >
+    <label class="check"
+      ><input type="checkbox" checked={s.codeLineNumbers} onchange={(e) => settings.set('codeLineNumbers', e.currentTarget.checked)} /> Show line numbers</label
+    >
     <p class="hint">Each code block also has its own Wrap button.</p>
   </section>
 
   <section>
     <h2>Editing</h2>
-    <label class="check"><input type="checkbox" checked={s.autoSave} onchange={(e) => settings.set('autoSave', e.currentTarget.checked)} /> Save changes automatically</label>
+    <label class="check"
+      ><input type="checkbox" checked={s.autoSave} onchange={(e) => settings.set('autoSave', e.currentTarget.checked)} /> Save changes automatically</label
+    >
     <p class="hint">When off, save with File ▸ Save (⌘S); Quire asks before closing a note with unsaved changes.</p>
     <div class="row">
       <span class="label wide">Update links on rename</span>
       <div class="segmented" role="radiogroup" aria-label="Update links on rename">
         {#each [['ask', 'Ask'], ['always', 'Always'], ['never', 'Never']] as [id, text] (id)}
-          <button role="radio" aria-checked={s.updateLinks === id} class:on={s.updateLinks === id} onclick={() => settings.set('updateLinks', id as 'ask' | 'always' | 'never')}>{text}</button>
+          <button
+            role="radio"
+            aria-checked={s.updateLinks === id}
+            class:on={s.updateLinks === id}
+            onclick={() => settings.set('updateLinks', id as 'ask' | 'always' | 'never')}>{text}</button
+          >
         {/each}
       </div>
     </div>
@@ -171,21 +201,46 @@
       <span class="label wide">Insert links as</span>
       <div class="segmented" role="radiogroup" aria-label="Insert links as">
         {#each [['auto', 'Automatic'], ['wikilink', '[[Wikilinks]]'], ['markdown', '[Markdown](…)']] as [id, text] (id)}
-          <button role="radio" aria-checked={s.linkStyle === id} class:on={s.linkStyle === id} onclick={() => settings.set('linkStyle', id as 'auto' | 'wikilink' | 'markdown')}>{text}</button>
+          <button
+            role="radio"
+            aria-checked={s.linkStyle === id}
+            class:on={s.linkStyle === id}
+            onclick={() => settings.set('linkStyle', id as 'auto' | 'wikilink' | 'markdown')}>{text}</button
+          >
         {/each}
       </div>
     </div>
-    <p class="hint">For link completion after <code>[[</code> and notes dragged into the editor. Automatic uses Markdown links from the bundle's top (<code>[Title](/path.md)</code>) in Open Knowledge Format bundles, which have no wikilinks, and wikilinks elsewhere.</p>
+    <p class="hint">
+      For link completion after <code>[[</code> and notes dragged into the editor. Automatic uses Markdown links from the bundle's top (<code
+        >[Title](/path.md)</code
+      >) in Open Knowledge Format bundles, which have no wikilinks, and wikilinks elsewhere.
+    </p>
     <label class="row">
       <span class="label wide">Your OKF name</span>
-      <input class="text-input" type="text" placeholder={account || 'your-name'} value={s.okfActor} spellcheck="false" autocomplete="off"
-        onchange={(e) => settings.set('okfActor', e.currentTarget.value)} />
+      <input
+        class="text-input"
+        type="text"
+        placeholder={account || 'your-name'}
+        value={s.okfActor}
+        spellcheck="false"
+        autocomplete="off"
+        onchange={(e) => settings.set('okfActor', e.currentTarget.value)}
+      />
     </label>
     <p class="hint">Recorded as <code>human:{s.okfActor || account || 'your-name'}</code> when you create a concept or mark one verified.</p>
-    <label class="check"><input type="checkbox" checked={s.problemsMissingIndex} onchange={(e) => settings.set('problemsMissingIndex', e.currentTarget.checked)} /> List bundle folders without an index.md in Problems</label>
+    <label class="check"
+      ><input type="checkbox" checked={s.problemsMissingIndex} onchange={(e) => settings.set('problemsMissingIndex', e.currentTarget.checked)} /> List bundle folders
+      without an index.md in Problems</label
+    >
     <p class="hint">OKF bundles can have an index.md in any folder; turn this on if yours should have one in every folder.</p>
-    <label class="check"><input type="checkbox" checked={s.problemsOrphans} onchange={(e) => settings.set('problemsOrphans', e.currentTarget.checked)} /> List notes nothing links to in Problems</label>
-    <p class="hint">When you rename or move a note or folder, links to it in other notes (and relative links inside it) can be changed to match. Quire always asks before changing more than one file.</p>
+    <label class="check"
+      ><input type="checkbox" checked={s.problemsOrphans} onchange={(e) => settings.set('problemsOrphans', e.currentTarget.checked)} /> List notes nothing links to
+      in Problems</label
+    >
+    <p class="hint">
+      When you rename or move a note or folder, links to it in other notes (and relative links inside it) can be changed to match. Quire always asks before
+      changing more than one file.
+    </p>
   </section>
 
   <section>
@@ -194,13 +249,18 @@
       <span class="label wide">Link previews</span>
       <div class="segmented" role="radiogroup" aria-label="Link previews">
         {#each [['hover', 'On hover'], ['quicklook', 'Quick Look'], ['off', 'Off']] as [id, text] (id)}
-          <button role="radio" aria-checked={s.linkPreview === id} class:on={s.linkPreview === id} onclick={() => settings.set('linkPreview', id as LinkPreviewMode)}>{text}</button>
+          <button
+            role="radio"
+            aria-checked={s.linkPreview === id}
+            class:on={s.linkPreview === id}
+            onclick={() => settings.set('linkPreview', id as LinkPreviewMode)}>{text}</button
+          >
         {/each}
       </div>
     </div>
     <p class="hint">
-      On hover shows a small preview of notes and footnotes. Quick Look opens a large preview when you press Space over a link
-      (or on a link selected with Tab), like Finder. Space works in both modes; right-click a link for Quick Look too.
+      On hover shows a small preview of notes and footnotes. Quick Look opens a large preview when you press Space over a link (or on a link selected with Tab),
+      like Finder. Space works in both modes; right-click a link for Quick Look too.
     </p>
     <label class="check">
       <input type="checkbox" checked={linkPreviews} onchange={(e) => setLinkPreviewsAuto(e.currentTarget.checked)} />
@@ -226,7 +286,9 @@
   <section>
     <h2>Updates</h2>
     <div class="row">
-      <label class="check"><input type="checkbox" checked={s.autoUpdate} onchange={(e) => settings.set('autoUpdate', e.currentTarget.checked)} /> Check for updates automatically</label>
+      <label class="check"
+        ><input type="checkbox" checked={s.autoUpdate} onchange={(e) => settings.set('autoUpdate', e.currentTarget.checked)} /> Check for updates automatically</label
+      >
       <span class="grow"></span>
       <button class="btn" onclick={() => checkForUpdates()}>Check Now</button>
     </div>
@@ -235,17 +297,31 @@
 
   <section>
     <h2>Windows</h2>
-    <label class="check"><input type="checkbox" checked={s.statusBar} onchange={(e) => settings.set('statusBar', e.currentTarget.checked)} /> Show status bar (words, reading time, progress)</label>
-    <label class="check"><input type="checkbox" checked={s.restoreSession} onchange={(e) => settings.set('restoreSession', e.currentTarget.checked)} /> Reopen windows, tabs and panes on launch</label>
+    <label class="check"
+      ><input type="checkbox" checked={s.statusBar} onchange={(e) => settings.set('statusBar', e.currentTarget.checked)} /> Show status bar (words, reading time,
+      progress)</label
+    >
+    <label class="check"
+      ><input type="checkbox" checked={s.restoreSession} onchange={(e) => settings.set('restoreSession', e.currentTarget.checked)} /> Reopen windows, tabs and panes
+      on launch</label
+    >
     <div class="row">
       <span class="label wide">Open the whole bundle or repository</span>
       <div class="segmented" role="radiogroup" aria-label="Open the whole bundle or repository">
         {#each [['ask', 'Offer'], ['always', 'Always'], ['never', 'Never']] as [id, text] (id)}
-          <button role="radio" aria-checked={s.openEnclosing === id} class:on={s.openEnclosing === id} onclick={() => settings.set('openEnclosing', id as 'ask' | 'always' | 'never')}>{text}</button>
+          <button
+            role="radio"
+            aria-checked={s.openEnclosing === id}
+            class:on={s.openEnclosing === id}
+            onclick={() => settings.set('openEnclosing', id as 'ask' | 'always' | 'never')}>{text}</button
+          >
         {/each}
       </div>
     </div>
-    <p class="hint">When a note or folder you open is inside an OKF bundle, an Obsidian vault or a git repository, Quire can open that instead, so the sidebar, links and search cover all of it. Inside an OKF bundle, links, the bundle’s log and its index.md files work across it either way.</p>
+    <p class="hint">
+      When a note or folder you open is inside an OKF bundle, an Obsidian vault or a git repository, Quire can open that instead, so the sidebar, links and
+      search cover all of it. Inside an OKF bundle, links, the bundle’s log and its index.md files work across it either way.
+    </p>
     {#if choices.length}
       <div class="choices" aria-label="Remembered folders">
         <div class="choices-head"><span>Remembered folders</span><button class="link" onclick={() => forget(null)}>Forget All</button></div>
@@ -262,11 +338,24 @@
     <div class="row">
       <span class="label wide">Closing the last pane</span>
       <div class="segmented" role="radiogroup" aria-label="Closing the last pane">
-        <button role="radio" aria-checked={s.closeLastPane === 'blank'} class:on={s.closeLastPane === 'blank'} onclick={() => settings.set('closeLastPane', 'blank')}>Keep folder open</button>
-        <button role="radio" aria-checked={s.closeLastPane === 'welcome'} class:on={s.closeLastPane === 'welcome'} onclick={() => settings.set('closeLastPane', 'welcome')}>Show start screen</button>
+        <button
+          role="radio"
+          aria-checked={s.closeLastPane === 'blank'}
+          class:on={s.closeLastPane === 'blank'}
+          onclick={() => settings.set('closeLastPane', 'blank')}>Keep folder open</button
+        >
+        <button
+          role="radio"
+          aria-checked={s.closeLastPane === 'welcome'}
+          class:on={s.closeLastPane === 'welcome'}
+          onclick={() => settings.set('closeLastPane', 'welcome')}>Show start screen</button
+        >
       </div>
     </div>
-    <p class="hint">Keep folder open leaves an empty pane with the sidebar; Show start screen returns the window to the welcome screen, like a new window. ⌘W on an empty window closes it.</p>
+    <p class="hint">
+      Keep folder open leaves an empty pane with the sidebar; Show start screen returns the window to the welcome screen, like a new window. ⌘W on an empty
+      window closes it.
+    </p>
   </section>
 </div>
 

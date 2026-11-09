@@ -84,7 +84,15 @@
     <input bind:this={input} bind:value={query} placeholder="Type a command" spellcheck="false" autocomplete="off" aria-label="Command" />
     <div class="palette-list" bind:this={list} role="listbox">
       {#each results as c, i (c.id)}
-        <button class="palette-item command" class:sel={i === selected} data-i={i} role="option" aria-selected={i === selected} onmouseenter={() => (selected = i)} onclick={() => run(c)}>
+        <button
+          class="palette-item command"
+          class:sel={i === selected}
+          data-i={i}
+          role="option"
+          aria-selected={i === selected}
+          onmouseenter={() => (selected = i)}
+          onclick={() => run(c)}
+        >
           <span class="group">{c.group}</span>
           <span class="name">{c.label}</span>
           {#if c.checked}<span class="check" aria-label="on">✓</span>{/if}

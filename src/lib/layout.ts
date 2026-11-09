@@ -5,9 +5,7 @@
 
 export type Dir = 'row' | 'column'
 
-export type LayoutNode =
-  | { type: 'pane'; id: string }
-  | { type: 'split'; id: string; dir: Dir; ratio: number; a: LayoutNode; b: LayoutNode }
+export type LayoutNode = { type: 'pane'; id: string } | { type: 'split'; id: string; dir: Dir; ratio: number; a: LayoutNode; b: LayoutNode }
 
 /** Fractions of the container (0..1). */
 export interface Rect {

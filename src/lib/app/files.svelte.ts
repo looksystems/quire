@@ -4,7 +4,20 @@
  */
 import { message, open as openDialog } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { createFolder, createNote, folderStats, movePath, openLocal, openWindow, pathKind, putBack, renamePath, trashPath, type Entry, type LineEdit } from '../api'
+import {
+  createFolder,
+  createNote,
+  folderStats,
+  movePath,
+  openLocal,
+  openWindow,
+  pathKind,
+  putBack,
+  renamePath,
+  trashPath,
+  type Entry,
+  type LineEdit,
+} from '../api'
 import { retargetHeading, type HeadingChanges } from '../headings'
 import { popupMenu, separator, type MenuItem } from '../menus'
 import { basename, dirname, displayName, isUnder, join } from '../paths'
@@ -103,7 +116,12 @@ export class FileActions {
   }
 
   chooseMoveTarget = async (entry: Entry) => {
-    const dir = await openDialog({ directory: true, defaultPath: this.w.workspace.root ?? dirname(entry.path), title: `Move “${shownName(entry)}” To`, canCreateDirectories: true })
+    const dir = await openDialog({
+      directory: true,
+      defaultPath: this.w.workspace.root ?? dirname(entry.path),
+      title: `Move “${shownName(entry)}” To`,
+      canCreateDirectories: true,
+    })
     if (typeof dir === 'string') await this.move(entry, dir)
   }
 
@@ -218,7 +236,8 @@ export class FileActions {
       const next = retargetHeading(markup, changes)
       if (!next) continue
       if (dirty.has(b.from)) skipped++
-      else if (!edits.some((e) => e.path === b.from && e.line === m.line && e.old === markup)) edits.push({ path: b.from, line: m.line, old: markup, new: next })
+      else if (!edits.some((e) => e.path === b.from && e.line === m.line && e.old === markup))
+        edits.push({ path: b.from, line: m.line, old: markup, new: next })
     }
     if (!edits.length && !own.count) return
     const files = new Set(edits.map((e) => e.path)).size
@@ -227,14 +246,22 @@ export class FileActions {
     const one = renames.length === 1
     // Other notes change: always ask. Only this note's own links: ask unless set to Always.
     if (edits.length || mode === 'ask') {
-      const where = [edits.length ? `${plural(edits.length, 'link')} in ${plural(files, 'other note')}` : '', own.count ? `${plural(own.count, 'link')} in this note` : ''].filter(Boolean).join(' and ')
+      const where = [
+        edits.length ? `${plural(edits.length, 'link')} in ${plural(files, 'other note')}` : '',
+        own.count ? `${plural(own.count, 'link')} in this note` : '',
+      ]
+        .filter(Boolean)
+        .join(' and ')
       const what = one ? `“${renames[0].old}” is now “${renames[0].new}”.` : `Renamed: ${renames.map((r) => `“${r.old}” → “${r.new}”`).join(', ')}.`
       const unsaved = skipped ? ` ${plural(skipped, 'link')} in notes with unsaved changes can’t be updated.` : ''
-      const answer = await message(`${what} ${where} still ${edits.length + own.count === 1 ? 'points' : 'point'} to the old ${one ? 'heading' : 'headings'}.${unsaved}`, {
-        title: one ? `Update links to “${renames[0].new}”?` : `Update links to ${renames.length} renamed headings?`,
-        kind: 'info',
-        buttons: { ok: 'Update Links', cancel: 'Don’t Update' },
-      })
+      const answer = await message(
+        `${what} ${where} still ${edits.length + own.count === 1 ? 'points' : 'point'} to the old ${one ? 'heading' : 'headings'}.${unsaved}`,
+        {
+          title: one ? `Update links to “${renames[0].new}”?` : `Update links to ${renames.length} renamed headings?`,
+          kind: 'info',
+          buttons: { ok: 'Update Links', cancel: 'Don’t Update' },
+        },
+      )
       if (answer !== 'Update Links' && answer !== 'Ok') return
     }
     try {
@@ -254,13 +281,22 @@ export class FileActions {
     const hit = (p: string | null) => !!p && (p === entry.path || isUnder(p, entry.path))
     // Counted on disk: a folder that looks empty in the sidebar may still hold hidden or non-note files.
     const stats = entry.is_dir ? await folderStats(entry.path) : null
-    const linking = new Set(workspace.notes.linksTouching(hit).filter((l) => hit(l.to) && !hit(l.from)).map((l) => l.from))
+    const linking = new Set(
+      workspace.notes
+        .linksTouching(hit)
+        .filter((l) => hit(l.to) && !hit(l.from))
+        .map((l) => l.from),
+    )
     const unsaved = panes.dirtyFiles().filter(hit)
     if ((stats && stats.files > 0) || linking.size || unsaved.length) {
       const lines = [
         stats?.files ? `The folder contains ${folderContents(stats)}.` : '',
-        linking.size ? `${plural(linking.size, 'other note')} ${linking.size === 1 ? 'links' : 'link'} to ${entry.is_dir ? 'notes in it' : 'it'}; those links will show as missing.` : '',
-        unsaved.length ? `Unsaved changes to ${unsaved.length === 1 ? `“${displayName(basename(unsaved[0]))}”` : plural(unsaved.length, 'note')} will be lost.` : '',
+        linking.size
+          ? `${plural(linking.size, 'other note')} ${linking.size === 1 ? 'links' : 'link'} to ${entry.is_dir ? 'notes in it' : 'it'}; those links will show as missing.`
+          : '',
+        unsaved.length
+          ? `Unsaved changes to ${unsaved.length === 1 ? `“${displayName(basename(unsaved[0]))}”` : plural(unsaved.length, 'note')} will be lost.`
+          : '',
       ].filter(Boolean)
       const answer = await message(lines.join('\n\n'), {
         title: `Move “${shownName(entry)}” to the Trash?`,

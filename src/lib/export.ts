@@ -5,16 +5,7 @@
  */
 
 /** UI that belongs to the viewer, not the document. */
-const CHROME = [
-  '.heading-link',
-  '.code-tools',
-  '.copy-btn',
-  '.embed-frame',
-  '.embed-site',
-  '.site-load',
-  '.diagram-source',
-  '[class*="pele-zoom"]',
-].join(', ')
+const CHROME = ['.heading-link', '.code-tools', '.copy-btn', '.embed-frame', '.embed-site', '.site-load', '.diagram-source', '[class*="pele-zoom"]'].join(', ')
 
 export function cleanClone(article: HTMLElement): HTMLElement {
   const c = article.cloneNode(true) as HTMLElement

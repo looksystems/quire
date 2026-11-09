@@ -14,7 +14,11 @@
   let fileCode = $state<string | null>(null)
   let fileError = $state<string | null>(null)
   onMount(() => {
-    if (file) readText(file).then((t) => (fileCode = t), (e) => (fileError = String(e)))
+    if (file)
+      readText(file).then(
+        (t) => (fileCode = t),
+        (e) => (fileError = String(e)),
+      )
   })
   const code = $derived(spec.computationPath ? (fileCode ?? undefined) : spec.code)
 
@@ -66,7 +70,15 @@
         <label class="comp-param">
           <code>@{p.name}</code>
           <span class="comp-type">{p.type}{p.required ? '' : ', optional'}</span>
-          <input type={inputType(p.type)} bind:value={values[p.name]} placeholder={hint(p)} class:bad={malformed(p)} title={malformed(p) ? `Write it as ${FORMAT[p.type.toLowerCase()]?.hint}` : ''} spellcheck="false" autocomplete="off" />
+          <input
+            type={inputType(p.type)}
+            bind:value={values[p.name]}
+            placeholder={hint(p)}
+            class:bad={malformed(p)}
+            title={malformed(p) ? `Write it as ${FORMAT[p.type.toLowerCase()]?.hint}` : ''}
+            spellcheck="false"
+            autocomplete="off"
+          />
         </label>
       {/each}
     </div>
@@ -74,11 +86,20 @@
   {#if undeclared.length}<p class="comp-warn">Uses {undeclared.join(', ')}, not declared in parameters.</p>{/if}
 
   <div class="comp-actions">
-    <button class="btn" disabled={code === undefined || missing.length > 0} title={missing.length ? `Fill in ${missing.map((p) => p.name).join(', ')} first (as ${missing.map((p) => hint(p)).join(', ')})` : 'The computation with these values, to run yourself'} onclick={copySql}>
+    <button
+      class="btn"
+      disabled={code === undefined || missing.length > 0}
+      title={missing.length
+        ? `Fill in ${missing.map((p) => p.name).join(', ')} first (as ${missing.map((p) => hint(p)).join(', ')})`
+        : 'The computation with these values, to run yourself'}
+      onclick={copySql}
+    >
       {copied ? 'Copied' : spec.parameters.length ? 'Copy with Values' : 'Copy Computation'}
     </button>
     {#if spec.computationPath}
-      <span class="comp-note">From <a href={spec.computationPath}>{name(spec.computationPath)}</a>{#if fileError}<span class="comp-warn"> (can’t be read)</span>{/if}</span>
+      <span class="comp-note"
+        >From <a href={spec.computationPath}>{name(spec.computationPath)}</a>{#if fileError}<span class="comp-warn"> (can’t be read)</span>{/if}</span
+      >
     {:else if code === undefined}
       <span class="comp-warn">No code block under “# Computation”</span>
     {/if}
@@ -88,15 +109,22 @@
     <dt>Run with</dt>
     <dd>
       {#if spec.executor.resource}<a href={spec.executor.resource}>{name(spec.executor.resource)}</a>{:else}<span class="comp-warn">no executor</span>{/if}
-      {#if spec.executor.receipt.length}<span class="comp-note"> · returns {#each spec.executor.receipt as f, i (f)}{i ? ', ' : ''}<code>{f}</code>{/each}</span>{/if}
+      {#if spec.executor.receipt.length}<span class="comp-note">
+          · returns {#each spec.executor.receipt as f, i (f)}{i ? ', ' : ''}<code>{f}</code>{/each}</span
+        >{/if}
     </dd>
     <dt>Checked by</dt>
-    <dd>{#if spec.attester.resource}<a href={spec.attester.resource}>{name(spec.attester.resource)}</a>{:else}<span class="comp-warn">no attester</span>{/if}</dd>
+    <dd>
+      {#if spec.attester.resource}<a href={spec.attester.resource}>{name(spec.attester.resource)}</a>{:else}<span class="comp-warn">no attester</span>{/if}
+    </dd>
   </dl>
 
   <details class="comp-check" bind:open={checking}>
     <summary>Check a receipt</summary>
-    <p class="comp-note">Paste what a run returned (JSON). Quire checks it has every field, that the SQL that ran is this computation, and — given the value you were shown — that it’s the receipt’s result. Fill in the parameters above to check the values it ran with too.</p>
+    <p class="comp-note">
+      Paste what a run returned (JSON). Quire checks it has every field, that the SQL that ran is this computation, and — given the value you were shown — that
+      it’s the receipt’s result. Fill in the parameters above to check the values it ran with too.
+    </p>
     <textarea bind:value={receipt} rows="5" spellcheck="false" placeholder={'{ "job_id": "…", "executed_sql": "SELECT …", "result": [ … ] }'}></textarea>
     <div class="comp-check-row">
       <input bind:value={claimed} placeholder="Value you were shown (optional)" spellcheck="false" autocomplete="off" />
@@ -106,7 +134,9 @@
       <ul class="comp-verdict" class:ok={verdict.ok} aria-live="polite">
         <li class="comp-verdict-head">{verdict.ok ? 'The receipt checks out' : 'Don’t trust this result'}</li>
         {#each verdict.checks as c, i (i)}
-          <li class:ok={c.ok}><span class="mark">{c.ok ? '✓' : '✕'}</span>{c.label}{#if c.detail}<span class="comp-note"> — {c.detail}</span>{/if}</li>
+          <li class:ok={c.ok}>
+            <span class="mark">{c.ok ? '✓' : '✕'}</span>{c.label}{#if c.detail}<span class="comp-note"> — {c.detail}</span>{/if}
+          </li>
         {/each}
       </ul>
     {/if}

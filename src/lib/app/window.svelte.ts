@@ -105,7 +105,10 @@ export class QuireWindow {
       const key = files.join('\n')
       if (key === unsaved) return
       unsaved = key
-      void setUnsaved(files, files.map((f) => titles.own(f))).catch(() => {})
+      void setUnsaved(
+        files,
+        files.map((f) => titles.own(f)),
+      ).catch(() => {})
     })
   }
 
@@ -281,7 +284,11 @@ export class QuireWindow {
       focus_prev_pane: () => panes.focusNext(-1),
 
       // Settings (from the palette)
-      make_default: () => makeDefaultApp().then(() => notify('Quire now opens Markdown files'), (e) => notify(String(e))),
+      make_default: () =>
+        makeDefaultApp().then(
+          () => notify('Quire now opens Markdown files'),
+          (e) => notify(String(e)),
+        ),
       set_status: toggle('statusBar'),
       set_lp_hover: () => settings.set('linkPreview', 'hover'),
       set_lp_ql: () => settings.set('linkPreview', 'quicklook'),

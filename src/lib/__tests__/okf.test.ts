@@ -3,7 +3,11 @@ import { indexMarkdown, isIndex, isLog, isStale, lastVerified, mergeIndex, noteI
 import { bundleFolders, folderIndex } from '../bundle'
 
 describe('reading OKF front matter', () => {
-  const info = noteInfo(parseFront('type: Metric\nstatus: Draft\nverified: { by: human:maya, at: 2026-09-02T10:00:00Z }\nsources:\n  - { id: report, title: Annual }\nstale_after: 2026-12-31\n')!)
+  const info = noteInfo(
+    parseFront(
+      'type: Metric\nstatus: Draft\nverified: { by: human:maya, at: 2026-09-02T10:00:00Z }\nsources:\n  - { id: report, title: Annual }\nstale_after: 2026-12-31\n',
+    )!,
+  )
 
   test('fields', () => {
     expect(info.type).toBe('Metric')
@@ -20,7 +24,14 @@ describe('reading OKF front matter', () => {
     expect(trustTier({ verified: [] })).toBe('unverified')
     expect(trustTier({ verified: [{ by: 'process:ci' }] })).toBe('machine-confirmed')
     expect(trustTier({ verified: [{ by: 'process:ci' }, { by: 'human:a' }] })).toBe('human-reviewed')
-    expect(lastVerified({ verified: [{ by: 'a', at: '2026-01-01' }, { by: 'b', at: '2026-05-01' }] })?.by).toBe('b')
+    expect(
+      lastVerified({
+        verified: [
+          { by: 'a', at: '2026-01-01' },
+          { by: 'b', at: '2026-05-01' },
+        ],
+      })?.by,
+    ).toBe('b')
   })
 
   test('stale once stale_after has passed', () => {
@@ -59,7 +70,8 @@ describe('index files', () => {
   })
 
   test('merging keeps front matter, the introduction, folder titles, your descriptions and log sections', () => {
-    const before = '---\nokf_version: "0.2"\n---\n# KB\n\nWelcome.\n\n# Metric\n\n* [Churn](churn.md) - My own words.\n* [Metrics](metrics/index.md) - Folder\n\n# Log\n\n* [Update log](log.md) - What changed\n'
+    const before =
+      '---\nokf_version: "0.2"\n---\n# KB\n\nWelcome.\n\n# Metric\n\n* [Churn](churn.md) - My own words.\n* [Metrics](metrics/index.md) - Folder\n\n# Log\n\n* [Update log](log.md) - What changed\n'
     const generated = '# Metric\n\n* [Churn](churn.md)\n* [Revenue](revenue.md) - Money in.\n\n# Subdirectories\n\n* [metrics](metrics/index.md)\n'
     const out = mergeIndex(before, generated)
     expect(out).toContain('okf_version')

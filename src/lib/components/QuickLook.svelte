@@ -86,10 +86,22 @@
         {:else if target.kind === 'doc'}
           <button class="btn" title="Open (↩)" onclick={() => onopen('here')}>Open</button>
           <button class="icon-btn" title="Open in New Tab (⌘↩)" aria-label="Open in New Tab" onclick={() => onopen('tab')}>
-            <svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.75" y="3.75" width="12.5" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M1.75 6.5h12.5M9 3.75V6.5" stroke="currentColor" stroke-width="1.3" /></svg>
+            <svg viewBox="0 0 16 16" width="15" height="15"
+              ><rect x="1.75" y="3.75" width="12.5" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path
+                d="M1.75 6.5h12.5M9 3.75V6.5"
+                stroke="currentColor"
+                stroke-width="1.3"
+              /></svg
+            >
           </button>
           <button class="icon-btn" title="Open to the Right (⌥↩)" aria-label="Open to the Right" onclick={() => onopen('right')}>
-            <svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M8 3v10" stroke="currentColor" stroke-width="1.3" /></svg>
+            <svg viewBox="0 0 16 16" width="15" height="15"
+              ><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path
+                d="M8 3v10"
+                stroke="currentColor"
+                stroke-width="1.3"
+              /></svg
+            >
           </button>
         {:else}
           <button class="btn" title="Open in Browser (↩)" onclick={() => onopen('browser')}>Open in Browser</button>

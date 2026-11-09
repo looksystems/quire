@@ -51,7 +51,10 @@
           <span class="cp-stat"><span class="add">+{s.add}</span> <span class="del">−{s.del}</span></span>
         </button>
         {#if open === f.path}
-          <pre class="cp-diff">{#each f.before === null ? f.after.split('\n').map((text) => ({ kind: '+', text })) : diffLines(f.before, f.after) as l, k (k)}<span class="l" data-kind={l.kind}>{l.kind === '…' ? '  ⋯' : `${l.kind} ${l.text}`}
+          <pre class="cp-diff">{#each f.before === null ? f.after
+                  .split('\n')
+                  .map((text) => ({ kind: '+', text })) : diffLines(f.before, f.after) as l, k (k)}<span class="l" data-kind={l.kind}
+                >{l.kind === '…' ? '  ⋯' : `${l.kind} ${l.text}`}
 </span>{/each}</pre>
         {/if}
       {/each}

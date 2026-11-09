@@ -150,7 +150,14 @@ export function classifyUrl(raw: string): Embed | null {
   let m: RegExpExecArray | null
   if (host === 'vimeo.com' && (m = /^\/(\d+)(?:\/([\da-f]+))?\/?$/.exec(path))) {
     const hash = m[2] ? `&h=${m[2]}` : ''
-    return { kind: 'frame', provider: 'Vimeo', src: `https://player.vimeo.com/video/${m[1]}?autoplay=1&dnt=1${hash}`, aspect: '16 / 9', hosted: true, oembed: true }
+    return {
+      kind: 'frame',
+      provider: 'Vimeo',
+      src: `https://player.vimeo.com/video/${m[1]}?autoplay=1&dnt=1${hash}`,
+      aspect: '16 / 9',
+      hosted: true,
+      oembed: true,
+    }
   }
   if (host === 'loom.com' && (m = /^\/(?:share|embed)\/([\da-f]{20,})/.exec(path))) {
     return { kind: 'frame', provider: 'Loom', src: `https://www.loom.com/embed/${m[1]}?autoplay=1`, aspect: '16 / 9', oembed: true }

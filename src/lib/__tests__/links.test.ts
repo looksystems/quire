@@ -20,7 +20,11 @@ describe('resolveLink', () => {
   })
 
   it('reads /-paths from the top of the bundle', () => {
-    expect(resolveLink(local('/policies/refunds.md', 'scope'), '/kb/metrics/churn.md', ctx)).toEqual({ kind: 'doc', path: '/kb/policies/refunds.md', anchor: 'scope' })
+    expect(resolveLink(local('/policies/refunds.md', 'scope'), '/kb/metrics/churn.md', ctx)).toEqual({
+      kind: 'doc',
+      path: '/kb/policies/refunds.md',
+      anchor: 'scope',
+    })
   })
 
   it('reads front-matter style paths from the bundle top when they aren’t next to the note', () => {

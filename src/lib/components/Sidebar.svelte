@@ -85,7 +85,9 @@
     if (!html || hoverRow !== row || !row.isConnected) return
     const tmp = document.createElement('div')
     tmp.innerHTML = html
-    tmp.querySelectorAll('.diagram').forEach((d) => d.replaceWith(Object.assign(document.createElement('p'), { className: 'preview-note', textContent: 'Diagram — open the note to view' })))
+    tmp
+      .querySelectorAll('.diagram')
+      .forEach((d) => d.replaceWith(Object.assign(document.createElement('p'), { className: 'preview-note', textContent: 'Diagram — open the note to view' })))
     const rect = row.getBoundingClientRect()
     const width = Math.min(460, window.innerWidth - rect.right - 20)
     if (width < 240) return
@@ -149,9 +151,7 @@
   let filter = $state('')
 
   const rootEntries = $derived(
-    tree.root
-      ? (tree.children.get(tree.root) ?? []).filter((e) => !e.is_dir || !index.mdDirs || index.mdDirs.has(e.path) || tree.made.has(e.path))
-      : [],
+    tree.root ? (tree.children.get(tree.root) ?? []).filter((e) => !e.is_dir || !index.mdDirs || index.mdDirs.has(e.path) || tree.made.has(e.path)) : [],
   )
 
   const filtered = $derived.by(() => {
@@ -179,15 +179,31 @@
   <div class="sidebar-head">
     <div class="segmented" role="tablist">
       <button role="tab" aria-selected={mode === 'files'} class:on={mode === 'files'} onclick={() => onmode('files')} title="Files (⇧⌘E)">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.75 3.5c0-.69.56-1.25 1.25-1.25h3.2l1.5 1.5H13c.69 0 1.25.56 1.25 1.25v6.75c0 .69-.56 1.25-1.25 1.25H3c-.69 0-1.25-.56-1.25-1.25z" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
+          ><path
+            d="M1.75 3.5c0-.69.56-1.25 1.25-1.25h3.2l1.5 1.5H13c.69 0 1.25.56 1.25 1.25v6.75c0 .69-.56 1.25-1.25 1.25H3c-.69 0-1.25-.56-1.25-1.25z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.3"
+          /></svg
+        >
         Files
       </button>
       <button role="tab" aria-selected={mode === 'search'} class:on={mode === 'search'} onclick={() => onmode('search')} title="Find in Files (⇧⌘F)">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
+          ><circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.3" /><path
+            d="M10.2 10.2l3.3 3.3"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+          /></svg
+        >
         Search
       </button>
       <button role="tab" aria-selected={mode === 'outline'} class:on={mode === 'outline'} onclick={() => onmode('outline')} title="Outline (⇧⌘L)">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M5 8h8.5M7.5 12h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
+          ><path d="M2.5 4h11M5 8h8.5M7.5 12h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg
+        >
         Outline
       </button>
     </div>
@@ -198,7 +214,14 @@
       <div class="folder-row">
         <div class="folder-name" title={tree.root}>{basename(tree.root)}</div>
         <button class="icon-btn new-note" title="New note (⌥⌘N)" aria-label="New note" onclick={onnewnote}>
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M9 1.75H4v12.5h8.25V5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /><path d="M8.1 7.2v4.6M5.8 9.5h4.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
+            ><path d="M9 1.75H4v12.5h8.25V5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /><path
+              d="M8.1 7.2v4.6M5.8 9.5h4.6"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+            /></svg
+          >
         </button>
       </div>
       <div class="filter">
@@ -218,9 +241,18 @@
       >
         {#if filter.trim()}
           {#each filtered as f (f)}
-            <button class="tree-row flat" class:active={activeFile === f} onclick={(e) => onopen(f, e)} title={f} data-preview={f}
+            <button
+              class="tree-row flat"
+              class:active={activeFile === f}
+              onclick={(e) => onopen(f, e)}
+              title={f}
+              data-preview={f}
               onpointerdown={(e) => ondragfile(f, e, false)}
-              oncontextmenu={(e) => { e.preventDefault(); oncontext({ name: basename(f), path: f, is_dir: false }) }}>
+              oncontextmenu={(e) => {
+                e.preventDefault()
+                oncontext({ name: basename(f), path: f, is_dir: false })
+              }}
+            >
               <span class="name">{titles.own(f)}</span>
               <span class="hint">{relative(tree.root, f).split('/').slice(0, -1).join('/')}</span>
             </button>
@@ -245,13 +277,19 @@
     {#if tree.root}
       <SearchPanel {search} {tags} {types} {lifecycle} root={tree.root} onopen={onsearchopen} {ontagmenu} {onrenametag} />
     {:else}
-      <div class="sidebar-empty"><p>Open a folder to search its notes</p><button class="btn" onclick={onopenfolder}>Open Folder…</button></div>
+      <div class="sidebar-empty">
+        <p>Open a folder to search its notes</p>
+        <button class="btn" onclick={onopenfolder}>Open Folder…</button>
+      </div>
     {/if}
   {:else if mode === 'problems'}
     {#if tree.root}
       <ProblemsPanel {problems} checking={checkingProblems} root={tree.root} onopen={onproblem} onfix={onfixproblem} {onfixindexes} />
     {:else}
-      <div class="sidebar-empty"><p>Open a folder to check its notes</p><button class="btn" onclick={onopenfolder}>Open Folder…</button></div>
+      <div class="sidebar-empty">
+        <p>Open a folder to check its notes</p>
+        <button class="btn" onclick={onopenfolder}>Open Folder…</button>
+      </div>
     {/if}
   {:else}
     <nav class="outline" bind:this={outlineEl}>
@@ -262,7 +300,8 @@
           data-id={item.id}
           style:padding-left="{12 + (item.level - minLevel) * 14}px"
           onclick={() => onheading(item.id)}
-          title={item.text}>{item.text}</button>
+          title={item.text}>{item.text}</button
+        >
       {:else}
         <div class="tree-empty">No headings</div>
       {/each}
@@ -273,7 +312,14 @@
     <span class="sidebar-count" title={tree.root ?? ''}>{noteCount.toLocaleString()} {noteCount === 1 ? 'note' : 'notes'}</span>
     {#if tree.root && problems.length}
       <button class="sidebar-problems" class:on={mode === 'problems'} title="Problems (⇧⌘M)" onclick={() => onmode(mode === 'problems' ? 'files' : 'problems')}>
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /><path d="M8 6.2v3.6M8 11.6v.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"
+          ><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /><path
+            d="M8 6.2v3.6M8 11.6v.4"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          /></svg
+        >
         {problems.length.toLocaleString()}
       </button>
     {/if}
@@ -314,4 +360,3 @@
     {@html shown.html}
   </div>
 {/if}
-

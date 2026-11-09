@@ -1,7 +1,5 @@
 <script lang="ts" module>
-  export type LightboxItem =
-    | { kind: 'image'; src: string; alt?: string }
-    | { kind: 'svg'; svg: SVGSVGElement; source: string }
+  export type LightboxItem = { kind: 'image'; src: string; alt?: string } | { kind: 'svg'; svg: SVGSVGElement; source: string }
 </script>
 
 <script lang="ts">

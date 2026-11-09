@@ -1,4 +1,3 @@
-
 /** Reactive state for one document pane; outlives the component that renders it. */
 export class PaneState {
   readonly id: string

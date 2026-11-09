@@ -28,7 +28,12 @@ function signatures(): Map<string, string[]> {
         .split(',')
         .map((p) => p.trim())
         .filter((p) => p && !injected.test(p.split(':')[1] ?? ''))
-        .map((p) => p.split(':')[0].trim().replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()))
+        .map((p) =>
+          p
+            .split(':')[0]
+            .trim()
+            .replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()),
+        )
       out.set(m[1], params)
     }
   }

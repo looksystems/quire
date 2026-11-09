@@ -161,7 +161,6 @@ function closeLink(text: string) {
   }
 }
 
-
 /** `[[` → notes (and attachments for `![[`), `[[Note#` → that note's headings. */
 export function wikilinkSource(data: CompletionData) {
   return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
@@ -186,7 +185,13 @@ export function wikilinkSource(data: CompletionData) {
         if (seen.has(h.text.toLowerCase())) continue
         seen.add(h.text.toLowerCase())
         const md = !embed && data.markdownLink?.(path, h.anchor, path === doc ? h.text : undefined)
-        options.push({ label: h.text, detail: 'H' + h.level, type: 'property', apply: md ? markdownLink(md, m.from) : closeLink(h.text), boost: -options.length / 1000 })
+        options.push({
+          label: h.text,
+          detail: 'H' + h.level,
+          type: 'property',
+          apply: md ? markdownLink(md, m.from) : closeLink(h.text),
+          boost: -options.length / 1000,
+        })
       }
       return { from: open + hash + 1, options, validFor: /^[^[\]|#\n]*$/ }
     }
@@ -305,7 +310,11 @@ export function frontMatterSource(data: CompletionData) {
       return { from: at(m[1]), options: [{ label: data.actor(), detail: 'You', type: 'variable' }] }
     }
     if ((m = /^tags:\s*\[?(?:[^\]]*,\s*)?([\p{L}\p{N}_\-/]*)$/u.exec(before))) {
-      return { from: at(m[1]), options: data.tags().map(({ tag, count }) => ({ label: tag, detail: count === 1 ? '1 note' : `${count} notes`, type: 'keyword' })), validFor: /^[\p{L}\p{N}_\-/]*$/u }
+      return {
+        from: at(m[1]),
+        options: data.tags().map(({ tag, count }) => ({ label: tag, detail: count === 1 ? '1 note' : `${count} notes`, type: 'keyword' })),
+        validFor: /^[\p{L}\p{N}_\-/]*$/u,
+      }
     }
     return null
   }

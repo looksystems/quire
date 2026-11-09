@@ -96,7 +96,10 @@ function updateRecent(change: (list: { path: string; kind: string }[]) => { path
 // ---------- every command in the contract ----------
 
 type Handlers = { [K in CommandName]: (args: ArgsOf<K>) => ResultOf<K> | Promise<ResultOf<K>> }
-const fs = <K extends CommandName>(cmd: K) => (args: ArgsOf<K>) => devfs(cmd, args) as Promise<ResultOf<K>>
+const fs =
+  <K extends CommandName>(cmd: K) =>
+  (args: ArgsOf<K>) =>
+    devfs(cmd, args) as Promise<ResultOf<K>>
 
 const handlers: Handlers = {
   // files and folders (real files, through the dev server)

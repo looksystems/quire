@@ -135,15 +135,12 @@ When('I go to a new line at the end of the note', async ({ world }) => {
 })
 
 When('I select {string} in the editor', async ({ world }, text: string) => {
-  await world.editor(
-    (view, text) => {
-      const at = view.state.doc.toString().indexOf(text)
-      if (at < 0) throw new Error(`"${text}" isn't in the note`)
-      view.focus()
-      view.dispatch({ selection: { anchor: at, head: at + text.length } })
-    },
-    text,
-  )
+  await world.editor((view, text) => {
+    const at = view.state.doc.toString().indexOf(text)
+    if (at < 0) throw new Error(`"${text}" isn't in the note`)
+    view.focus()
+    view.dispatch({ selection: { anchor: at, head: at + text.length } })
+  }, text)
 })
 
 When('I replace {string} with {string} in the editor', async ({ world }, from: string, to: string) => {
@@ -263,7 +260,10 @@ Then(/^the search finds (\d+) notes?$/, async ({ world }, n: string) => {
 })
 
 Then('the results are {string}', async ({ world }, names: string) => {
-  const want = names.split(',').map((s) => s.trim()).sort()
+  const want = names
+    .split(',')
+    .map((s) => s.trim())
+    .sort()
   await expect.poll(async () => (await world.page.locator('.search-results .name').allTextContents()).map((s) => s.trim()).sort()).toEqual(want)
 })
 
@@ -335,7 +335,7 @@ Then('the problems list shows {string}', async ({ world }, text: string) => {
   await expect(problem(world, text)).toBeVisible()
 })
 
-Then('the problems list doesn\'t show {string}', async ({ world }, text: string) => {
+Then("the problems list doesn't show {string}", async ({ world }, text: string) => {
   await expect(world.page.locator('.problem', { hasText: text })).toHaveCount(0)
 })
 
@@ -415,7 +415,7 @@ Then('the clipboard contains {string}', async ({ world }, text: string) => {
   await expect.poll(() => world.clipboard()).toContain(text)
 })
 
-Then('the clipboard doesn\'t contain {string}', async ({ world }, text: string) => {
+Then("the clipboard doesn't contain {string}", async ({ world }, text: string) => {
   expect(await world.clipboard()).not.toContain(text)
 })
 
@@ -445,10 +445,13 @@ Then('the computation panel shows {string}', async ({ world }, text: string) => 
 })
 
 When('I set the parameter {string} to {string}', async ({ world }, name: string, value: string) => {
-  await panel(world).locator('.comp-param', { hasText: '@' + name }).locator('input').fill(value)
+  await panel(world)
+    .locator('.comp-param', { hasText: '@' + name })
+    .locator('input')
+    .fill(value)
 })
 
-Then('I can\'t copy the computation yet', async ({ world }) => {
+Then("I can't copy the computation yet", async ({ world }) => {
   await expect(panel(world).locator('.comp-actions .btn')).toBeDisabled()
 })
 
@@ -483,7 +486,7 @@ When('I click {string} in the computation panel', async ({ world }, text: string
   await world.settle(600)
 })
 
-Then('the properties don\'t show {string}', async ({ world }, text: string) => {
+Then("the properties don't show {string}", async ({ world }, text: string) => {
   await expect(world.page.locator('.doc-area:not(.hidden) .markdown-body')).not.toContainText(new RegExp(`^${text}$`, 'm'))
   const props = world.page.locator('.doc-area:not(.hidden) .properties')
   if (await props.count()) await expect(props).not.toContainText(text)
@@ -509,7 +512,8 @@ Given('the vault has {string} with:', async ({ world }, rel: string, text: strin
 // ---------- quick open ----------
 
 const quickOpen = async (world: { page: import('@playwright/test').Page; menu(l: string): Promise<void> }) => {
-  if (!(await world.page.locator('.palette[aria-label="Quick open"]').count())) await world.page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id: 'quick_open' }))
+  if (!(await world.page.locator('.palette[aria-label="Quick open"]').count()))
+    await world.page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('menu_action', { id: 'quick_open' }))
   await expect(world.page.locator('.palette[aria-label="Quick open"]')).toBeVisible()
   return world.page.locator('.palette[aria-label="Quick open"] .palette-item .name')
 }
@@ -519,7 +523,7 @@ Then('Quick Open lists {string}', async ({ world }, name: string) => {
   await expect(names.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(1)
 })
 
-Then('Quick Open doesn\'t list {string}', async ({ world }, name: string) => {
+Then("Quick Open doesn't list {string}", async ({ world }, name: string) => {
   const names = await quickOpen(world)
   await expect(names.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(0)
 })
@@ -568,7 +572,12 @@ Then(/^there (?:is|are) (\d+) panes?$/, async ({ world }, n: string) => {
 })
 
 Then('pane {int} shows {string}', async ({ world }, n: number, title: string) => {
-  await expect(world.page.locator('.pane').nth(n - 1).locator('.crumbs .last')).toHaveText(title)
+  await expect(
+    world.page
+      .locator('.pane')
+      .nth(n - 1)
+      .locator('.crumbs .last'),
+  ).toHaveText(title)
 })
 
 When('I relaunch Quire', async ({ world }) => {

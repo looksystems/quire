@@ -65,8 +65,30 @@
     oncopy?: (what: CopyWhat) => void
   }
 
-  let { pane, root, index, zoom, readable, active, multiple, leading, trailing, status, backlinks = [], notes, onbacklink, onedit, onheadingrename, ontag, onfocus, onopen, onloaded, onsplit, onclose, oncopy }: Props =
-    $props()
+  let {
+    pane,
+    root,
+    index,
+    zoom,
+    readable,
+    active,
+    multiple,
+    leading,
+    trailing,
+    status,
+    backlinks = [],
+    notes,
+    onbacklink,
+    onedit,
+    onheadingrename,
+    ontag,
+    onfocus,
+    onopen,
+    onloaded,
+    onsplit,
+    onclose,
+    oncopy,
+  }: Props = $props()
 
   let viewer: Viewer
   let editor: SourceEditor | undefined = $state()
@@ -145,7 +167,8 @@
     docPath: () => pane.file,
     root: () => root,
     // By name or path, else by title (`[[Monthly Revenue#…` in an OKF bundle).
-    resolve: (t) => (pane.file ? (index.resolve(t, pane.file, root) ?? index.markdownFiles.find((f) => titles.of(f).toLowerCase() === t.trim().toLowerCase()) ?? null) : null),
+    resolve: (t) =>
+      pane.file ? (index.resolve(t, pane.file, root) ?? index.markdownFiles.find((f) => titles.of(f).toLowerCase() === t.trim().toLowerCase()) ?? null) : null,
     title: (p) => titles.of(p),
     read: readText,
     markdownLink: (path, anchor, text) => {
@@ -340,7 +363,13 @@
     const look: MenuItem = { id: 'quicklook', text: 'Quick Look', action: () => quickLook(t) }
     let items: MenuItem[]
     if (t.kind === 'external') {
-      items = [look, separator, { id: 'open', text: 'Open Link in Browser', action: () => openTarget(t, 'here') }, separator, { id: 'copy', text: 'Copy Link Address', action: () => copy(t.url) }]
+      items = [
+        look,
+        separator,
+        { id: 'open', text: 'Open Link in Browser', action: () => openTarget(t, 'here') },
+        separator,
+        { id: 'copy', text: 'Copy Link Address', action: () => copy(t.url) },
+      ]
     } else if (t.kind === 'unresolved') {
       items = [{ id: 'missing', text: `“${t.name}” not found`, enabled: false }, separator, { id: 'copy', text: 'Copy Link Text', action: () => copy(t.name) }]
     } else if (t.kind === 'file') {
@@ -386,7 +415,6 @@
     void tickNow
     return doc.modified ? ago(doc.modified) : ''
   })
-
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -394,21 +422,25 @@
   <header class="toolbar">
     {@render leading?.()}
     <button class="icon-btn" title="Back (⌘[)" aria-label="Back" disabled={!pane.canBack} onclick={() => go(-1)}>
-      <svg viewBox="0 0 16 16" width="15" height="15"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <svg viewBox="0 0 16 16" width="15" height="15"
+        ><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg
+      >
     </button>
     <button class="icon-btn" title="Forward (⌘])" aria-label="Forward" disabled={!pane.canForward} onclick={() => go(1)}>
-      <svg viewBox="0 0 16 16" width="15" height="15"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <svg viewBox="0 0 16 16" width="15" height="15"
+        ><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg
+      >
     </button>
     {#if pane.graph}
       <nav class="crumbs" aria-label="Path"><span class="last">Graph</span></nav>
     {:else}
-    <nav class="crumbs" aria-label="Path">
-      {#each crumbs as c, i (i)}
-        {#if i > 0}<span class="sep">›</span>{/if}
-        <span class:last={i === crumbs.length - 1}>{i === crumbs.length - 1 ? titles.own(pane.file!) : c}</span>
-        {#if i === crumbs.length - 1 && pane.dirty}<span class="edited-dot" title="Unsaved changes" aria-label="Unsaved changes"></span>{/if}
-      {/each}
-    </nav>
+      <nav class="crumbs" aria-label="Path">
+        {#each crumbs as c, i (i)}
+          {#if i > 0}<span class="sep">›</span>{/if}
+          <span class:last={i === crumbs.length - 1}>{i === crumbs.length - 1 ? titles.own(pane.file!) : c}</span>
+          {#if i === crumbs.length - 1 && pane.dirty}<span class="edited-dot" title="Unsaved changes" aria-label="Unsaved changes"></span>{/if}
+        {/each}
+      </nav>
     {/if}
     <span class="toolbar-spacer"></span>
     {#if pane.loading}<span class="spinner" aria-label="Loading"></span>{/if}
@@ -424,7 +456,20 @@
           toggleGraph()
         }}
       >
-        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="4" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /><circle cx="12" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /><circle cx="6.5" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M5.8 5.2l4.3.6M5 6.3l1 3.8M10.6 7.5l-2.8 3" stroke="currentColor" stroke-width="1.2" /></svg>
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
+          ><circle cx="4" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /><circle
+            cx="12"
+            cy="6"
+            r="2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.3"
+          /><circle cx="6.5" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path
+            d="M5.8 5.2l4.3.6M5 6.3l1 3.8M10.6 7.5l-2.8 3"
+            stroke="currentColor"
+            stroke-width="1.2"
+          /></svg
+        >
       </button>
     {/if}
     {#if pane.file && !pane.graph}
@@ -438,9 +483,26 @@
         }}
       >
         {#if pane.source}
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
+            ><path
+              d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            /><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4" /></svg
+          >
         {:else}
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
+            ><path
+              d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+          >
         {/if}
       </button>
       <button
@@ -453,22 +515,53 @@
           else viewer.toggleFind()
         }}
       >
-        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
+          ><circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.4" /><path
+            d="M10.2 10.2l3.3 3.3"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          /></svg
+        >
       </button>
       {#if oncopy}
         <button class="icon-btn" title="Copy note…" aria-label="Copy note" aria-haspopup="menu" onclick={() => void copyMenu()}>
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5.25" y="5.25" width="8" height="8.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M10.75 3.6V3.4a1.6 1.6 0 0 0-1.6-1.6H4.4a1.6 1.6 0 0 0-1.6 1.6v5.3a1.6 1.6 0 0 0 1.6 1.6h.35" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"
+            ><rect x="5.25" y="5.25" width="8" height="8.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3" /><path
+              d="M10.75 3.6V3.4a1.6 1.6 0 0 0-1.6-1.6H4.4a1.6 1.6 0 0 0-1.6 1.6v5.3a1.6 1.6 0 0 0 1.6 1.6h.35"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.3"
+            /></svg
+          >
         </button>
       {/if}
     {/if}
     <button class="icon-btn pane-action" title="Split right (⌘D)" aria-label="Split right" onclick={() => onsplit('right')}>
-      <svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M8 3v10" stroke="currentColor" stroke-width="1.3" /></svg>
+      <svg viewBox="0 0 16 16" width="15" height="15"
+        ><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path
+          d="M8 3v10"
+          stroke="currentColor"
+          stroke-width="1.3"
+        /></svg
+      >
     </button>
     <button class="icon-btn pane-action" title="Split down (⌥⌘D)" aria-label="Split down" onclick={() => onsplit('down')}>
-      <svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M2 8h12" stroke="currentColor" stroke-width="1.3" /></svg>
+      <svg viewBox="0 0 16 16" width="15" height="15"
+        ><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path
+          d="M2 8h12"
+          stroke="currentColor"
+          stroke-width="1.3"
+        /></svg
+      >
     </button>
     {#if multiple || pane.file}
-      <button class="icon-btn pane-action" title={multiple ? 'Close pane (⌘W)' : 'Close note (⌘W)'} aria-label={multiple ? 'Close pane' : 'Close note'} onclick={onclose}>
+      <button
+        class="icon-btn pane-action"
+        title={multiple ? 'Close pane (⌘W)' : 'Close note (⌘W)'}
+        aria-label={multiple ? 'Close pane' : 'Close note'}
+        onclick={onclose}
+      >
         <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
       </button>
     {/if}
@@ -549,13 +642,16 @@
       <span>{minutes} min read</span>
       {#if backlinks.length}
         <button class="status-link" title="Show backlinks" onclick={() => backlinksView?.scrollIntoView()}>
-          {backlinkGroups.length} {backlinkGroups.length === 1 ? 'backlink' : 'backlinks'}
+          {backlinkGroups.length}
+          {backlinkGroups.length === 1 ? 'backlink' : 'backlinks'}
         </button>
       {/if}
       <span class="grow"></span>
       {#if doc.editorText !== null}
         {#if settings.current.autoSave}
-          <span class="save-state" class:dirty={pane.dirty} title={pane.dirty ? 'Saving automatically' : 'All changes saved'}>{doc.saving || pane.dirty ? 'Saving…' : 'Saved'}</span>
+          <span class="save-state" class:dirty={pane.dirty} title={pane.dirty ? 'Saving automatically' : 'All changes saved'}
+            >{doc.saving || pane.dirty ? 'Saving…' : 'Saved'}</span
+          >
         {:else if pane.dirty}
           <button class="status-link save-state dirty" title="Save (⌘S)" onclick={() => void save()}>{doc.saving ? 'Saving…' : 'Unsaved changes'}</button>
         {:else}
@@ -575,6 +671,14 @@
     </div>
   {/if}
   {#if ql}
-    <QuickLook target={ql} {zoom} render={renderEmbed} renderText={(text, path) => renderMarkdown(text, env(path))} onopen={quickLookOpen} onlink={quickLookLink} onclose={() => (ql = null)} />
+    <QuickLook
+      target={ql}
+      {zoom}
+      render={renderEmbed}
+      renderText={(text, path) => renderMarkdown(text, env(path))}
+      onopen={quickLookOpen}
+      onlink={quickLookLink}
+      onclose={() => (ql = null)}
+    />
   {/if}
 </section>

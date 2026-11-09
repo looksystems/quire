@@ -130,7 +130,11 @@ export function devFs(): Plugin {
         for (; path.dirname(d) !== d && !(home + '/').startsWith(d + '/'); d = path.dirname(d)) yield d
       }
       let git: string | null = null
-      for (const d of up(start)) if (fs.existsSync(path.join(d, '.git'))) { git = d; break }
+      for (const d of up(start))
+        if (fs.existsSync(path.join(d, '.git'))) {
+          git = d
+          break
+        }
       let okf: string | null = null
       let top: string | null = null
       let run = true
@@ -138,12 +142,19 @@ export function devFs(): Plugin {
         if (git && !(d + '/').startsWith(git + '/')) break
         const index = path.join(d, 'index.md')
         const has = fs.existsSync(index) && fs.statSync(index).isFile()
-        if (has && /^---\r?\n(?:(?!---|\.\.\.)[^\n]*\n)*?okf_version\s*:/.test(fs.readFileSync(index, 'utf8'))) { okf = d; break }
+        if (has && /^---\r?\n(?:(?!---|\.\.\.)[^\n]*\n)*?okf_version\s*:/.test(fs.readFileSync(index, 'utf8'))) {
+          okf = d
+          break
+        }
         if (run && has) top = d
         else run = false
       }
       let vault: string | null = null
-      for (const d of up(start)) if (fs.existsSync(path.join(d, '.obsidian')) && fs.statSync(path.join(d, '.obsidian')).isDirectory()) { vault = d; break }
+      for (const d of up(start))
+        if (fs.existsSync(path.join(d, '.obsidian')) && fs.statSync(path.join(d, '.obsidian')).isDirectory()) {
+          vault = d
+          break
+        }
       return { okf: okf ?? (top !== start ? top : null), git, vault }
     },
     files_modified: ({ paths }) => (paths as string[]).map((p) => (fs.existsSync(p) ? Math.round(fs.statSync(p).mtimeMs) : null)),
@@ -167,7 +178,11 @@ export function devFs(): Plugin {
               const item = list ? /^\s*-\s+["']?#?([^"']+)["']?\s*$/.exec(lines[i]) : null
               if (m) {
                 list = !m[1].trim()
-                for (const t of m[1].split(',').map((x) => x.trim().replace(/^#/, '')).filter(Boolean)) tags.push({ value: t, line: i + 1, text: lines[i], start: 0, end: 0 })
+                for (const t of m[1]
+                  .split(',')
+                  .map((x) => x.trim().replace(/^#/, ''))
+                  .filter(Boolean))
+                  tags.push({ value: t, line: i + 1, text: lines[i], start: 0, end: 0 })
               } else if (item) tags.push({ value: item[1].trim(), line: i + 1, text: lines[i], start: 0, end: 0 })
               else if (lines[i].trim()) list = false
             }
@@ -216,13 +231,15 @@ export function devFs(): Plugin {
       for (const f of files as string[]) {
         const matches: LineMatch[] = []
         let fileTotal = 0
-        fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-          const ranges = [...line.matchAll(re)].filter((m) => m[0]).map((m): [number, number] => [m.index!, m.index! + m[0].length])
-          if (!ranges.length) return
-          fileTotal += ranges.length
-          total += ranges.length
-          matches.push({ line: i + 1, text: line, ranges })
-        })
+        fs.readFileSync(f, 'utf8')
+          .split('\n')
+          .forEach((line, i) => {
+            const ranges = [...line.matchAll(re)].filter((m) => m[0]).map((m): [number, number] => [m.index!, m.index! + m[0].length])
+            if (!ranges.length) return
+            fileTotal += ranges.length
+            total += ranges.length
+            matches.push({ line: i + 1, text: line, ranges })
+          })
         if (matches.length) out.push({ path: f, matches, total: fileTotal })
       }
       return { files: out, total, truncated: false, searched: files.length }

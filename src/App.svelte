@@ -69,7 +69,9 @@
     const box = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect()
     trackPointer(d.dir === 'row' ? 'resizing' : 'resizing-v', (ev) => {
       const ratio =
-        d.dir === 'row' ? (ev.clientX - box.left - d.rect.x * box.width) / (d.rect.w * box.width) : (ev.clientY - box.top - d.rect.y * box.height) / (d.rect.h * box.height)
+        d.dir === 'row'
+          ? (ev.clientX - box.left - d.rect.x * box.width) / (d.rect.w * box.width)
+          : (ev.clientY - box.top - d.rect.y * box.height) / (d.rect.h * box.height)
       panes.layout = setRatio(panes.layout, d.id, Math.max(0.12, Math.min(0.88, ratio)))
     })
   }
@@ -97,7 +99,12 @@
       const lx = x - box.left - rect.left
       const ly = y - box.top - rect.top
       if (lx < 0 || ly < 0 || lx > rect.width || ly > rect.height) continue
-      const d: Record<Exclude<Side, 'center'>, number> = { left: lx / rect.width, right: 1 - lx / rect.width, top: ly / rect.height, bottom: 1 - ly / rect.height }
+      const d: Record<Exclude<Side, 'center'>, number> = {
+        left: lx / rect.width,
+        right: 1 - lx / rect.width,
+        top: ly / rect.height,
+        bottom: 1 - ly / rect.height,
+      }
       const [nearest, dist] = (Object.entries(d) as [Exclude<Side, 'center'>, number][]).sort((a, b) => a[1] - b[1])[0]
       const side: Side = dist < 0.25 ? nearest : 'center'
       const half = { ...rect }
@@ -145,7 +152,8 @@
       if (folder !== springDir) {
         clearTimeout(spring)
         springDir = folder
-        if (folder && folder !== workspace.opened && !tree.expanded.has(folder)) spring = window.setTimeout(() => tree.expanded.has(folder) || tree.toggle(folder), 700)
+        if (folder && folder !== workspace.opened && !tree.expanded.has(folder))
+          spring = window.setTimeout(() => tree.expanded.has(folder) || tree.toggle(folder), 700)
       }
       let zone = folder || isDir ? null : zoneAt(ev.clientX, ev.clientY)
       // The middle of a note being edited: drop inserts a link there (edges still split).
@@ -204,7 +212,13 @@
   <main class="main">
     {#snippet sidebarToggle()}
       <button class="icon-btn" title="Toggle sidebar (⌘\)" aria-label="Toggle sidebar" onclick={() => (ui.sidebarVisible = !ui.sidebarVisible)}>
-        <svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M6 3v10" stroke="currentColor" stroke-width="1.3" /></svg>
+        <svg viewBox="0 0 16 16" width="15" height="15"
+          ><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" /><path
+            d="M6 3v10"
+            stroke="currentColor"
+            stroke-width="1.3"
+          /></svg
+        >
       </button>
     {/snippet}
     {#snippet themeButton()}
@@ -321,11 +335,14 @@
     {@const many = o.options.length > 1}
     <div class="root-offer" role="region" aria-label="Open a larger folder">
       <p>
-        <strong title={o.base}>{basename(o.base)}</strong> is inside {#each o.options as opt, i (opt.path)}{i ? ', in ' : ''}{ENCLOSING[opt.kind].the} <strong title={opt.path}>{basename(opt.path)}</strong>{/each}.
+        <strong title={o.base}>{basename(o.base)}</strong> is inside {#each o.options as opt, i (opt.path)}{i ? ', in ' : ''}{ENCLOSING[opt.kind].the}
+          <strong title={opt.path}>{basename(opt.path)}</strong>{/each}.
       </p>
       <div class="root-offer-actions">
         {#each o.options as opt, i (opt.path)}
-          <button class="btn" class:primary={i === 0} onclick={() => void roots.accept(opt.path)}>Open {many ? ENCLOSING[opt.kind].name + ' ' : ''}“{basename(opt.path)}”</button>
+          <button class="btn" class:primary={i === 0} onclick={() => void roots.accept(opt.path)}
+            >Open {many ? ENCLOSING[opt.kind].name + ' ' : ''}“{basename(opt.path)}”</button
+          >
         {/each}
         <button class="btn" title="Always open the whole {ENCLOSING[o.options[0].kind].noun}" onclick={() => roots.dismiss('always')}>Always</button>
         <button class="btn" title="Don’t offer this again" onclick={() => roots.dismiss('never')}>Never</button>
@@ -342,7 +359,9 @@
 
   {#if fileDrag}
     <div class="drag-ghost" style:left="{fileDrag.x}px" style:top="{fileDrag.y}px">
-      {isMarkdown(fileDrag.path) ? titles.of(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest">→ {basename(fileDrag.folder)}</span>{:else if fileDrag.link}<span class="drag-dest">Insert link</span>{/if}
+      {isMarkdown(fileDrag.path) ? titles.of(fileDrag.path) : basename(fileDrag.path)}{#if fileDrag.folder}<span class="drag-dest"
+          >→ {basename(fileDrag.folder)}</span
+        >{:else if fileDrag.link}<span class="drag-dest">Insert link</span>{/if}
     </div>
   {/if}
 

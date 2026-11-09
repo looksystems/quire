@@ -22,7 +22,6 @@ export const VAULTS: Record<string, string> = {
   problems: 'e2e/fixtures/problems',
 }
 
-
 export class World {
   vault = ''
   /** Answers queued before the page has loaded, handed over as it opens. */

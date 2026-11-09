@@ -60,7 +60,11 @@ export class RootOffers {
     const found = await projectRoots(base).catch(() => null)
     const options: Enclosing[] = []
     // One per folder (a bundle before a vault before a repository), nearest first.
-    for (const [kind, path] of [['bundle', found?.okf], ['vault', found?.vault], ['repository', found?.git]] as const)
+    for (const [kind, path] of [
+      ['bundle', found?.okf],
+      ['vault', found?.vault],
+      ['repository', found?.git],
+    ] as const)
       if (path && path !== base && isUnder(base, path) && !options.some((o) => o.path === path)) options.push({ kind, path })
     options.sort((a, b) => b.path.length - a.path.length)
     if (!options.length) return asIs(base)

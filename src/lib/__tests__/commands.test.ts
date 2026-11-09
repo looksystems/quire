@@ -16,7 +16,13 @@ function symbols(accel: string): string {
   const key = parts.pop()!
   const mods = new Set(parts)
   const keys: Record<string, string> = { '=': '+', '-': '−' }
-  return (mods.has('Ctrl') ? '⌃' : '') + (mods.has('Alt') ? '⌥' : '') + (mods.has('Shift') ? '⇧' : '') + (mods.has('CmdOrCtrl') ? '⌘' : '') + (keys[key] ?? key.toUpperCase())
+  return (
+    (mods.has('Ctrl') ? '⌃' : '') +
+    (mods.has('Alt') ? '⌥' : '') +
+    (mods.has('Shift') ? '⇧' : '') +
+    (mods.has('CmdOrCtrl') ? '⌘' : '') +
+    (keys[key] ?? key.toUpperCase())
+  )
 }
 
 describe('the command table and the menu bar', () => {

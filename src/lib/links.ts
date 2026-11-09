@@ -10,10 +10,7 @@ export type LinkAction =
   | { kind: 'unresolved'; name: string }
 
 export type Target =
-  | { kind: 'external'; url: string }
-  | { kind: 'doc'; path: string; anchor?: string }
-  | { kind: 'file'; path: string }
-  | { kind: 'unresolved'; name: string }
+  { kind: 'external'; url: string } | { kind: 'doc'; path: string; anchor?: string } | { kind: 'file'; path: string } | { kind: 'unresolved'; name: string }
 
 /** What resolving needs to know about the folder. */
 export interface LinkContext {
@@ -50,7 +47,10 @@ export function resolveLink(a: LinkAction, from: string | null, ctx: LinkContext
   if (t.startsWith('/') && root && !ctx.has(path)) {
     // `/x.md` means "from the top of the bundle" (OKF), or of the open folder.
     const bundle = from ? ctx.bundleRoot(from) : null
-    const hit = [bundle, root].filter((r): r is string => !!r).map((r) => join(r, t)).find((p) => ctx.has(p))
+    const hit = [bundle, root]
+      .filter((r): r is string => !!r)
+      .map((r) => join(r, t))
+      .find((p) => ctx.has(p))
     if (hit) path = hit
   }
   // Front matter paths like `policies/x.md` are often meant from the bundle's top (OKF §6.2).

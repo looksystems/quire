@@ -16,7 +16,18 @@
   }
   let { problems, checking, root, onopen, onfix, onfixindexes }: Props = $props()
 
-  const ORDER: ProblemKind[] = ['broken-link', 'broken-heading', 'computation', 'missing-type', 'stale', 'uncited-source', 'unknown-citation', 'index-outdated', 'index-missing', 'orphan']
+  const ORDER: ProblemKind[] = [
+    'broken-link',
+    'broken-heading',
+    'computation',
+    'missing-type',
+    'stale',
+    'uncited-source',
+    'unknown-citation',
+    'index-outdated',
+    'index-missing',
+    'orphan',
+  ]
   const groups = $derived(ORDER.map((kind) => ({ kind, items: problems.filter((p) => p.kind === kind) })).filter((g) => g.items.length))
   const where = (p: Problem) => {
     const dir = relative(root, dirname(p.path))
@@ -41,15 +52,29 @@
           {/if}
         </h3>
         {#each g.items as p, i (p.path + ':' + (p.line ?? 0) + ':' + i)}
-          <div class="problem" role="button" tabindex="0" title={p.path + (p.line ? `:${p.line}` : '')} data-preview={p.path}
+          <div
+            class="problem"
+            role="button"
+            tabindex="0"
+            title={p.path + (p.line ? `:${p.line}` : '')}
+            data-preview={p.path}
             onclick={(e) => onopen(p, e)}
-            onkeydown={(e) => e.key === 'Enter' && onopen(p, e as unknown as MouseEvent)}>
+            onkeydown={(e) => e.key === 'Enter' && onopen(p, e as unknown as MouseEvent)}
+          >
             <div class="problem-msg">{p.message}</div>
             <div class="problem-where">
-              {#if !isIndexKind(p.kind)}<span class="note">{titles.own(p.path)}</span>{/if}{#if where(p)}<span class="dir">{where(p)}</span>{/if}{#if p.line}<span class="line">line {p.line}</span>{/if}
+              {#if !isIndexKind(p.kind)}<span class="note">{titles.own(p.path)}</span>{/if}{#if where(p)}<span class="dir">{where(p)}</span
+                >{/if}{#if p.line}<span class="line">line {p.line}</span>{/if}
             </div>
             {#if p.fix}
-              <button class="problem-fix" title={p.fix.detail ?? ''} onclick={(e) => { e.stopPropagation(); onfix(p) }}>{p.fix.label}</button>
+              <button
+                class="problem-fix"
+                title={p.fix.detail ?? ''}
+                onclick={(e) => {
+                  e.stopPropagation()
+                  onfix(p)
+                }}>{p.fix.label}</button
+              >
             {/if}
           </div>
         {/each}

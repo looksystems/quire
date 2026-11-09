@@ -32,17 +32,14 @@ export const ID_PREFIX = 'user-content-'
 
 export { slugify } from './slug'
 
-const katexPlugin = ((katexPluginModule as unknown as { default?: unknown }).default ?? katexPluginModule) as (
-  md: MarkdownIt,
-  opts?: object,
-) => void
+const katexPlugin = ((katexPluginModule as unknown as { default?: unknown }).default ?? katexPluginModule) as (md: MarkdownIt, opts?: object) => void
 
 function createMarkdown(): MarkdownIt {
   const md = markdownit({
     html: true,
     linkify: true,
     typographer: false,
-    highlight: (code, lang) => highlight(code.replace(/\n$/, ""), lang) ?? "",
+    highlight: (code, lang) => highlight(code.replace(/\n$/, ''), lang) ?? '',
   })
 
   const fence = md.renderer.rules.fence!
@@ -57,8 +54,7 @@ function createMarkdown(): MarkdownIt {
   }
 
   const codeBlock = md.renderer.rules.code_block!
-  md.renderer.rules.code_block = (tokens, idx, opts, env, self) =>
-    `<div class="code-block" data-lang="">${codeBlock(tokens, idx, opts, env, self)}</div>\n`
+  md.renderer.rules.code_block = (tokens, idx, opts, env, self) => `<div class="code-block" data-lang="">${codeBlock(tokens, idx, opts, env, self)}</div>\n`
 
   md.renderer.rules.table_open = () => '<div class="table-wrap"><table>\n'
   md.renderer.rules.table_close = () => '</table></div>\n'
@@ -324,7 +320,8 @@ function computationPlaceholder(data: Record<string, unknown>, body: string, env
   const spec = computationSpec(data, body)
   const p = spec.computationPath
   // `computation:` names a file (OKF §6.2): from the bundle's top with `/`, else next to the note.
-  const file = p && !/^[a-z][a-z0-9+.-]*:/i.test(p) ? (p.startsWith('/') ? join(env.root ?? dirname(env.docPath), p) : join(dirname(env.docPath), safeDecode(p))) : ''
+  const file =
+    p && !/^[a-z][a-z0-9+.-]*:/i.test(p) ? (p.startsWith('/') ? join(env.root ?? dirname(env.docPath), p) : join(dirname(env.docPath), safeDecode(p))) : ''
   return `<section class="okf-computation" data-spec="${esc(JSON.stringify(spec))}" data-file="${esc(file)}"></section>`
 }
 
@@ -340,8 +337,9 @@ function logTimeline(html: string): string {
 
 /** index.md (OKF §8): `* [Title](x.md) - description` entries as a title and a description. */
 function indexEntries(html: string): string {
-  return html.replace(/<li>(<a [^>]*>[^<]*<\/a>)\s*(?:-|–|—)\s*([^<]*(?:<(?!\/li>|li[ >])[^<]*)*)<\/li>/g, (_, link: string, desc: string) =>
-    `<li class="okf-entry">${link}<span class="okf-entry-desc">${desc.trim()}</span></li>`,
+  return html.replace(
+    /<li>(<a [^>]*>[^<]*<\/a>)\s*(?:-|–|—)\s*([^<]*(?:<(?!\/li>|li[ >])[^<]*)*)<\/li>/g,
+    (_, link: string, desc: string) => `<li class="okf-entry">${link}<span class="okf-entry-desc">${desc.trim()}</span></li>`,
   )
 }
 
@@ -388,23 +386,33 @@ function renderCard(i: NoteInfo, path: string): string {
   const quoted = (v: string) => (/\s/.test(v) ? `"${v}"` : v)
   const badges = [
     `<span class="okf-badge okf-type" ${q('type:' + quoted(i.type!))}>${esc(i.type!)}</span>`,
-    status !== 'stable' ? `<span class="okf-badge okf-status" data-status="${esc(status)}" ${q('status:' + quoted(status))}>${esc(status[0].toUpperCase() + status.slice(1))}</span>` : '',
+    status !== 'stable'
+      ? `<span class="okf-badge okf-status" data-status="${esc(status)}" ${q('status:' + quoted(status))}>${esc(status[0].toUpperCase() + status.slice(1))}</span>`
+      : '',
     `<span class="okf-badge okf-trust" data-trust="${tier}" ${q('trust:' + tier)}>${TRUST_LABEL[tier]}</span>`,
     stale ? `<span class="okf-badge okf-stale" ${q('is:stale')}>Stale</span>` : '',
   ].join('')
   const who = (by: string) => `<span class="okf-who" ${q('by:' + quoted(by))}>${esc(actorName(by))}</span>`
   const last = lastVerified(i)
   const facts: string[] = []
-  if (last) facts.push(`Verified by ${who(last.by)}${last.at ? ` <time datetime="${esc(last.at)}" title="${esc(last.at)}">${esc(relativeDate(last.at, now))}</time>` : ''}`)
-  if (i.generated) facts.push(`Written by ${who(i.generated.by)}${i.generated.at ? ` <time datetime="${esc(i.generated.at)}" title="${esc(i.generated.at)}">${esc(shortDate(i.generated.at))}</time>` : ''}`)
-  if (i.staleAfter) facts.push(stale ? `<span class="okf-stale-text">Stale since ${esc(shortDate(i.staleAfter))}</span>` : `Fresh until ${esc(shortDate(i.staleAfter))}`)
+  if (last)
+    facts.push(
+      `Verified by ${who(last.by)}${last.at ? ` <time datetime="${esc(last.at)}" title="${esc(last.at)}">${esc(relativeDate(last.at, now))}</time>` : ''}`,
+    )
+  if (i.generated)
+    facts.push(
+      `Written by ${who(i.generated.by)}${i.generated.at ? ` <time datetime="${esc(i.generated.at)}" title="${esc(i.generated.at)}">${esc(shortDate(i.generated.at))}</time>` : ''}`,
+    )
+  if (i.staleAfter)
+    facts.push(stale ? `<span class="okf-stale-text">Stale since ${esc(shortDate(i.staleAfter))}</span>` : `Fresh until ${esc(shortDate(i.staleAfter))}`)
   if (i.sources.length) facts.push(`${i.sources.length} ${i.sources.length === 1 ? 'source' : 'sources'}`)
   let resource = ''
   if (i.resource) {
     const r = i.resource
-    resource = /^https?:\/\//i.test(r) || !/^[a-z][a-z0-9+.-]*:/i.test(r)
-      ? `<a class="okf-resource" href="${esc(r)}">${esc(r)}</a>`
-      : `<code class="okf-resource" title="The asset this concept describes">${esc(r)}</code>`
+    resource =
+      /^https?:\/\//i.test(r) || !/^[a-z][a-z0-9+.-]*:/i.test(r)
+        ? `<a class="okf-resource" href="${esc(r)}">${esc(r)}</a>`
+        : `<code class="okf-resource" title="The asset this concept describes">${esc(r)}</code>`
   }
   const banner =
     status === 'deprecated'

@@ -148,11 +148,7 @@ export interface PaletteEntry {
  * The command palette's entries, in table order. `runNative` sends a command to the
  * Rust side; `checked` marks the ones that are on.
  */
-export function paletteEntries(
-  handlers: Handlers,
-  runNative: (id: CommandId) => unknown,
-  checked: Partial<Record<CommandId, boolean>> = {},
-): PaletteEntry[] {
+export function paletteEntries(handlers: Handlers, runNative: (id: CommandId) => unknown, checked: Partial<Record<CommandId, boolean>> = {}): PaletteEntry[] {
   return (Object.entries(COMMANDS) as [CommandId, CommandInfo][])
     .filter(([, c]) => c.palette !== false)
     .map(([id, c]) => ({

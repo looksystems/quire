@@ -297,16 +297,27 @@ export class NoteIndexState {
         break
       case 'is':
         ok =
-          v === 'stale' ? !!i && isStale(i, now)
-          : v === 'fresh' ? !!i?.staleAfter && !isStale(i, now)
-          : v === 'concept' ? !!i?.type
-          : v === 'verified' ? !!i?.type && trustTier(i) !== 'unverified'
-          : v === 'unverified' ? !!i?.type && trustTier(i) === 'unverified'
-          : (i?.status ?? (i?.type ? 'stable' : '')) === v
+          v === 'stale'
+            ? !!i && isStale(i, now)
+            : v === 'fresh'
+              ? !!i?.staleAfter && !isStale(i, now)
+              : v === 'concept'
+                ? !!i?.type
+                : v === 'verified'
+                  ? !!i?.type && trustTier(i) !== 'unverified'
+                  : v === 'unverified'
+                    ? !!i?.type && trustTier(i) === 'unverified'
+                    : (i?.status ?? (i?.type ? 'stable' : '')) === v
         break
       case 'by': {
         const who = [i?.generated?.by, ...(i?.verified.map((a) => a.by) ?? []), ...(i?.sources.map((s) => s.author) ?? [])].filter((x): x is string => !!x)
-        ok = who.some((w) => w.toLowerCase() === v || actorName(w).toLowerCase().includes(v.replace(/^(human|process):/, '')))
+        ok = who.some(
+          (w) =>
+            w.toLowerCase() === v ||
+            actorName(w)
+              .toLowerCase()
+              .includes(v.replace(/^(human|process):/, '')),
+        )
         break
       }
       case 'has':
@@ -353,17 +364,25 @@ export class NoteIndexState {
           const v = f.value.toLowerCase()
           for (const [key, list] of this.#tags) {
             if (key !== v && !key.startsWith(v + '/')) continue
-            for (const { path: p, mention } of list) if (p === path) matches.push({ line: mention.line, text: mention.text, ranges: [[mention.start, mention.end]] })
+            for (const { path: p, mention } of list)
+              if (p === path) matches.push({ line: mention.line, text: mention.text, ranges: [[mention.start, mention.end]] })
           }
           continue
         }
         const key =
-          f.key === 'trust' || (f.key === 'is' && /verified/.test(f.value)) ? 'verified'
-          : f.key === 'by' ? (this.#keyMatch(path, 'verified') && this.#info.get(path)?.verified.some((a) => a.by.toLowerCase().includes(f.value.toLowerCase())) ? 'verified' : 'generated')
-          : f.key === 'is' && /stale|fresh/.test(f.value) ? 'stale_after'
-          : f.key === 'is' ? 'status'
-          : f.key === 'has' || f.key === 'no' ? f.value
-          : f.key
+          f.key === 'trust' || (f.key === 'is' && /verified/.test(f.value))
+            ? 'verified'
+            : f.key === 'by'
+              ? this.#keyMatch(path, 'verified') && this.#info.get(path)?.verified.some((a) => a.by.toLowerCase().includes(f.value.toLowerCase()))
+                ? 'verified'
+                : 'generated'
+              : f.key === 'is' && /stale|fresh/.test(f.value)
+                ? 'stale_after'
+                : f.key === 'is'
+                  ? 'status'
+                  : f.key === 'has' || f.key === 'no'
+                    ? f.value
+                    : f.key
         const m = this.#keyMatch(path, key) ?? (f.key === 'trust' || f.key === 'is' || f.key === 'status' ? this.#keyMatch(path, 'type') : null)
         if (m && !matches.some((x) => x.line === m.line)) matches.push(m)
       }

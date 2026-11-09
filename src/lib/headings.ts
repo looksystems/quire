@@ -57,7 +57,7 @@ function alignBySimilarity(a: string[], b: string[], from: [number, number]): [n
       score[i][j] = Math.max(score[i - 1][j], score[i][j - 1], s >= MIN ? score[i - 1][j - 1] + s : -1)
     }
   const pairs: [number, number][] = []
-  for (let i = a.length, j = b.length; i > 0 && j > 0; ) {
+  for (let i = a.length, j = b.length; i > 0 && j > 0;) {
     if (score[i][j] === score[i - 1][j]) i--
     else if (score[i][j] === score[i][j - 1]) j--
     else {

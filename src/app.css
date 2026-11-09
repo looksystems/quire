@@ -28,7 +28,7 @@
 }
 
 /* dark: forced via data-theme, or following the system */
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   --accent: #3b8eff;
   --bg: #1b1b1d;
   --bg-elev: #252528;
@@ -46,7 +46,7 @@
   --find-current: rgba(255, 140, 0, 0.7);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme='light']) {
     --accent: #3b8eff;
     --bg: #1b1b1d;
     --bg-elev: #252528;

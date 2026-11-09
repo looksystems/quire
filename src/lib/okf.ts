@@ -143,7 +143,8 @@ export interface IndexEntry {
 
 /** An index.md body (OKF §8): entries grouped under a heading per type, then subfolders. */
 export function indexMarkdown(notes: IndexEntry[], folders: IndexEntry[]): string {
-  const line = (e: IndexEntry) => `* [${e.title.replace(/([[\]])/g, '\\$1')}](${encodeHref(e.href)})${e.description ? ` - ${e.description.replace(/\s+/g, ' ').trim()}` : ''}`
+  const line = (e: IndexEntry) =>
+    `* [${e.title.replace(/([[\]])/g, '\\$1')}](${encodeHref(e.href)})${e.description ? ` - ${e.description.replace(/\s+/g, ' ').trim()}` : ''}`
   const groups = new Map<string, IndexEntry[]>()
   for (const n of notes) {
     const g = n.type ?? 'Notes'
@@ -151,9 +152,24 @@ export function indexMarkdown(notes: IndexEntry[], folders: IndexEntry[]): strin
   }
   const sections: string[] = []
   // Most common types first; untyped notes last.
-  const order = [...groups.keys()].sort((a, b) => (a === 'Notes' ? 1 : b === 'Notes' ? -1 : groups.get(b)!.length - groups.get(a)!.length || a.localeCompare(b)))
-  for (const g of order) sections.push(`# ${g}\n\n${groups.get(g)!.sort((a, b) => a.title.localeCompare(b.title)).map(line).join('\n')}`)
-  if (folders.length) sections.push(`# Subdirectories\n\n${folders.sort((a, b) => a.title.localeCompare(b.title)).map(line).join('\n')}`)
+  const order = [...groups.keys()].sort((a, b) =>
+    a === 'Notes' ? 1 : b === 'Notes' ? -1 : groups.get(b)!.length - groups.get(a)!.length || a.localeCompare(b),
+  )
+  for (const g of order)
+    sections.push(
+      `# ${g}\n\n${groups
+        .get(g)!
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .map(line)
+        .join('\n')}`,
+    )
+  if (folders.length)
+    sections.push(
+      `# Subdirectories\n\n${folders
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .map(line)
+        .join('\n')}`,
+    )
   return sections.join('\n\n') + '\n'
 }
 
@@ -206,7 +222,10 @@ export function mergeIndex(before: string | null, generated: string): string {
   const pre = intro.join('').trim()
   // Sections that only point at non-concepts (log.md, web pages) aren't regenerated: keep them.
   const kept = sections.slice(intro.length).filter((sec) => {
-    const hrefs = sec.split('\n').map((l) => ENTRY.exec(l)?.[2]).filter((h): h is string => !!h)
+    const hrefs = sec
+      .split('\n')
+      .map((l) => ENTRY.exec(l)?.[2])
+      .filter((h): h is string => !!h)
     return hrefs.length > 0 && hrefs.every((h) => /(^|\/)log\.md$/i.test(h) || /^[a-z][a-z0-9+.-]*:/i.test(h))
   })
   const extra = kept.map((k) => k.trim()).join('\n\n')

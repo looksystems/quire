@@ -41,7 +41,10 @@ export class Session {
       panes: Object.fromEntries(
         panes.order.map((id) => {
           const p = panes.states.get(id)
-          return [id, { file: p?.file ?? null, scroll: Math.round(panes.views[id]?.getScroll() ?? 0), source: p?.source || undefined, graph: p?.graph || undefined }]
+          return [
+            id,
+            { file: p?.file ?? null, scroll: Math.round(panes.views[id]?.getScroll() ?? 0), source: p?.source || undefined, graph: p?.graph || undefined },
+          ]
         }),
       ),
       active: panes.activeId,

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { bindParameters, canonicalSql, checkReceipt, computationFence, computationIssues, computationSpec, sqlLiteral, usedParameters } from '../computation'
 
-const body = '# Definition\n\nText.\n\n# Computation\n\n```sql\nSELECT SUM(total) AS revenue\nFROM `p.sales.orders`\nWHERE month = @month -- a comment\n  AND note <> \'@not_a_param\'\n```\n'
+const body =
+  "# Definition\n\nText.\n\n# Computation\n\n```sql\nSELECT SUM(total) AS revenue\nFROM `p.sales.orders`\nWHERE month = @month -- a comment\n  AND note <> '@not_a_param'\n```\n"
 const data = {
   runtime: 'bigquery',
   parameters: [{ name: 'month', type: 'date', required: true }],
@@ -79,7 +80,11 @@ describe('checking a receipt', () => {
   test('a run of this computation checks out, with the value shown', () => {
     const v = checkReceipt(spec, code, ran(code.toLowerCase()), '10')
     expect(v.ok).toBe(true)
-    expect(v.checks.map((c) => c.label)).toEqual(['Has job_id, executed_sql, result', 'The SQL that ran is this computation', 'The value matches the receipt’s result'])
+    expect(v.checks.map((c) => c.label)).toEqual([
+      'Has job_id, executed_sql, result',
+      'The SQL that ran is this computation',
+      'The value matches the receipt’s result',
+    ])
   })
 
   test('…or with your values written into the SQL', () => {
@@ -93,7 +98,9 @@ describe('checking a receipt', () => {
   test('other SQL, another value, other parameters, missing fields or not JSON', () => {
     expect(checkReceipt(spec, code, ran('SELECT 1'), '').checks.some((c) => c.label === 'The SQL that ran isn’t this computation')).toBe(true)
     expect(checkReceipt(spec, code, ran(code), '11').ok).toBe(false)
-    expect(checkReceipt(spec, code, ran(code, { parameters: { month: '2025-01-01' } }), '', { month: '2026-03-01' }).checks.at(-1)?.label).toBe('The run used other values for month')
+    expect(checkReceipt(spec, code, ran(code, { parameters: { month: '2025-01-01' } }), '', { month: '2026-03-01' }).checks.at(-1)?.label).toBe(
+      'The run used other values for month',
+    )
     expect(checkReceipt(spec, code, JSON.stringify({ executed_sql: code }), '').checks[0].label).toBe('Missing job_id, result')
     expect(checkReceipt(spec, code, 'not json', '').checks[0].label).toBe('The receipt isn’t a JSON object')
   })

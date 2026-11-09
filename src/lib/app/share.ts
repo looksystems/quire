@@ -60,7 +60,9 @@ export class Share {
     const a = this.#article()
     if (!a) return
     const { html, text } = await richTextBlobs(a.el)
-    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })])
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) }),
+    ])
     this.w.notify('Copied note as rich text')
   }
 
@@ -110,16 +112,21 @@ export class Share {
     const tokens = estimateTokens(text)
     // Bigger than many chats take in one message: say so before filling the clipboard.
     if (tokens > warnTokens()) {
-      const answer = await message(`That’s about ${tokens.toLocaleString()} tokens — more than many AI chats accept at once. You could copy a folder, or a note and its links, instead.`, {
-        title: `Copy ${plural(files.length, 'note')} as context?`,
-        kind: 'warning',
-        buttons: { ok: 'Copy Anyway', cancel: 'Cancel' },
-      })
+      const answer = await message(
+        `That’s about ${tokens.toLocaleString()} tokens — more than many AI chats accept at once. You could copy a folder, or a note and its links, instead.`,
+        {
+          title: `Copy ${plural(files.length, 'note')} as context?`,
+          kind: 'warning',
+          buttons: { ok: 'Copy Anyway', cancel: 'Cancel' },
+        },
+      )
       if (answer !== 'Copy Anyway' && answer !== 'Ok') return
     }
     await navigator.clipboard.writeText(text)
     const dirty = new Set(this.w.panes.dirtyFiles())
     const unsaved = files.filter((f) => dirty.has(f)).length
-    notify(`Copied ${plural(files.length, 'note')} as context (about ${tokens.toLocaleString()} tokens)${unsaved ? ` — ${plural(unsaved, 'unsaved note')} copied as last saved` : ''}`)
+    notify(
+      `Copied ${plural(files.length, 'note')} as context (about ${tokens.toLocaleString()} tokens)${unsaved ? ` — ${plural(unsaved, 'unsaved note')} copied as last saved` : ''}`,
+    )
   }
 }

@@ -106,7 +106,12 @@ describe('findProblems', () => {
     expect(off.some((p) => p.kind === 'index-missing' || p.kind === 'orphan')).toBe(false)
     const on = await findProblems(bundle({ missingIndex: true, orphans: true }))
     expect(on.filter((p) => p.kind === 'index-missing').map((p) => p.path)).toEqual(['/kb/metrics/index.md'])
-    expect(on.filter((p) => p.kind === 'orphan').map((p) => p.path).sort()).toEqual(['/kb/links.md', '/kb/metrics/churn.md', '/kb/metrics/old.md'])
+    expect(
+      on
+        .filter((p) => p.kind === 'orphan')
+        .map((p) => p.path)
+        .sort(),
+    ).toEqual(['/kb/links.md', '/kb/metrics/churn.md', '/kb/metrics/old.md'])
   })
 
   test('links to a note’s own headings', async () => {

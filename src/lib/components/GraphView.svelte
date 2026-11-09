@@ -131,7 +131,10 @@
         frontier = next
       }
     } else {
-      keep = new Set([...g.notes.filter((n) => noteSet.has(n) && (showOrphans || adj.has(n) || n === current)), ...[...adj.keys()].filter((k) => k.startsWith('tag:'))])
+      keep = new Set([
+        ...g.notes.filter((n) => noteSet.has(n) && (showOrphans || adj.has(n) || n === current)),
+        ...[...adj.keys()].filter((k) => k.startsWith('tag:')),
+      ])
     }
 
     // Keep positions of nodes that survive a rebuild, so the layout doesn't jump.
@@ -166,7 +169,13 @@
       neighbours.get(a)!.add(b)
       neighbours.get(b)!.add(a)
     }
-    hubs = new Set([...nodes].sort((a, b) => b.degree - a.degree).slice(0, 25).filter((n) => n.degree > 1).map((n) => n.id))
+    hubs = new Set(
+      [...nodes]
+        .sort((a, b) => b.degree - a.degree)
+        .slice(0, 25)
+        .filter((n) => n.degree > 1)
+        .map((n) => n.id),
+    )
     // The hovered node object was replaced; keep hovering its successor (if still shown).
     if (hover) hover = byId.get(hover.id) ?? null
     if (selected && !byId.has(selected)) selected = null
@@ -188,8 +197,16 @@
           .distance((l) => (l.kind === 'tag' ? 40 : 55))
           .strength(0.35),
       )
-      .force('charge', forceManyBody<Node>().strength((d) => (d.kind === 'tag' ? -60 : -110)).distanceMax(600))
-      .force('collide', forceCollide<Node>((d) => d.r + 3))
+      .force(
+        'charge',
+        forceManyBody<Node>()
+          .strength((d) => (d.kind === 'tag' ? -60 : -110))
+          .distanceMax(600),
+      )
+      .force(
+        'collide',
+        forceCollide<Node>((d) => d.r + 3),
+      )
       .force('x', forceX<Node>(0).strength(0.04))
       .force('y', forceY<Node>(0).strength(0.04))
       .alpha(positions.size ? 0.4 : 1)
@@ -263,7 +280,7 @@
     for (const l of links) {
       const a = l.source as Node
       const b = l.target as Node
-      const lit = focus && (focus.has(a.id) && focus.has(b.id)) && (a === focusNode || b === focusNode)
+      const lit = focus && focus.has(a.id) && focus.has(b.id) && (a === focusNode || b === focusNode)
       ctx.strokeStyle = lit ? (l.kind === 'tag' ? colors.tag : colors.note) : focus || query ? colors.dim : colors.edge
       ctx.lineWidth = (lit ? 1.6 : 1) / k
       ctx.beginPath()
@@ -275,7 +292,15 @@
     for (const n of nodes) {
       const isCurrent = n.id === current
       ctx.globalAlpha = dimmed(n) ? 0.2 : n.faded ? 0.4 : 1
-      ctx.fillStyle = isCurrent ? colors.current : n.kind === 'tag' ? colors.tag : n.type ? (typeColor.get(n.type) ?? UNTYPED) : typeColor.size ? UNTYPED : colors.note
+      ctx.fillStyle = isCurrent
+        ? colors.current
+        : n.kind === 'tag'
+          ? colors.tag
+          : n.type
+            ? (typeColor.get(n.type) ?? UNTYPED)
+            : typeColor.size
+              ? UNTYPED
+              : colors.note
       ctx.beginPath()
       if (n.kind === 'tag') {
         const s = n.r * 1.7
@@ -572,7 +597,8 @@
     </div>
     <label class="graph-check"><input type="checkbox" bind:checked={showTags} /> Tags</label>
     {#if !local}<label class="graph-check"><input type="checkbox" bind:checked={showOrphans} /> Unlinked notes</label>{/if}
-    {#if hasIndexFiles}<label class="graph-check" title="index.md and log.md"><input type="checkbox" bind:checked={showIndex} /> Index &amp; log files</label>{/if}
+    {#if hasIndexFiles}<label class="graph-check" title="index.md and log.md"><input type="checkbox" bind:checked={showIndex} /> Index &amp; log files</label
+      >{/if}
     <button class="graph-fit" onclick={() => fit()} title="Fit (double-click)">Fit</button>
   </div>
 
@@ -580,8 +606,13 @@
     <span><i class="dot note"></i>{counts.notes} notes</span>
     {#each typeLegend as t (t.type)}
       {@const off = hiddenTypes.includes(t.type)}
-      <button class="graph-type" class:off title={off ? `Show ${t.type}` : `Hide ${t.type}`} aria-pressed={!off}
-        onclick={() => (hiddenTypes = off ? hiddenTypes.filter((x) => x !== t.type) : [...hiddenTypes, t.type])}>
+      <button
+        class="graph-type"
+        class:off
+        title={off ? `Show ${t.type}` : `Hide ${t.type}`}
+        aria-pressed={!off}
+        onclick={() => (hiddenTypes = off ? hiddenTypes.filter((x) => x !== t.type) : [...hiddenTypes, t.type])}
+      >
         <i class="dot" style:background={t.color}></i>{t.type} <span class="n">{t.count}</span>
       </button>
     {/each}

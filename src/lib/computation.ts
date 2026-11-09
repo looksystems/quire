@@ -42,7 +42,8 @@ export function computationFence(body: string): { code: string; lang?: string } 
     const fence = open[1]
     const code: string[] = []
     for (let j = i + 1; j < lines.length; j++) {
-      if (lines[j].trim().startsWith(fence[0].repeat(fence.length)) && !lines[j].trim().slice(fence.length).trim()) return { code: code.join('\n'), lang: open[2] || undefined }
+      if (lines[j].trim().startsWith(fence[0].repeat(fence.length)) && !lines[j].trim().slice(fence.length).trim())
+        return { code: code.join('\n'), lang: open[2] || undefined }
       code.push(lines[j])
     }
     return { code: code.join('\n'), lang: open[2] || undefined }
@@ -56,7 +57,13 @@ export function computationSpec(data: Record<string, unknown>, body: string): Co
     .map((p) => ({ name: str(p.name) ?? '', type: str(p.type) ?? 'string', required: p.required === true || p.required === 'true' }))
     .filter((p) => p.name)
   const executor = rec(data.executor)
-  const receipt = Array.isArray(executor.receipt) ? executor.receipt.map(str).filter((s): s is string => !!s) : str(executor.receipt) ? str(executor.receipt)!.split(/[,\s]+/).filter(Boolean) : []
+  const receipt = Array.isArray(executor.receipt)
+    ? executor.receipt.map(str).filter((s): s is string => !!s)
+    : str(executor.receipt)
+      ? str(executor.receipt)!
+          .split(/[,\s]+/)
+          .filter(Boolean)
+      : []
   const fence = computationFence(body)
   return {
     runtime: str(data.runtime),
@@ -80,7 +87,8 @@ function parameterSites(code: string): { at: number; length: number; name: strin
   for (const m of blanked.matchAll(/(^|[^@\w])@([A-Za-z_]\w*)/g)) sites.push({ at: m.index! + m[1].length, length: m[2].length + 1, name: m[2] })
   for (const m of blanked.matchAll(/(^|[^:\w]):([A-Za-z_]\w*)/g)) sites.push({ at: m.index! + m[1].length, length: m[2].length + 1, name: m[2] })
   // Templates are found in the original text: their quotes (var('name')) aren't SQL strings.
-  for (const m of code.matchAll(/\{\{\s*(?:var\(\s*["']([A-Za-z_]\w*)["']\s*\)|([A-Za-z_]\w*))\s*\}\}/g)) sites.push({ at: m.index!, length: m[0].length, name: m[1] ?? m[2] })
+  for (const m of code.matchAll(/\{\{\s*(?:var\(\s*["']([A-Za-z_]\w*)["']\s*\)|([A-Za-z_]\w*))\s*\}\}/g))
+    sites.push({ at: m.index!, length: m[0].length, name: m[1] ?? m[2] })
   return sites.sort((a, b) => a.at - b.at)
 }
 
@@ -94,7 +102,18 @@ function stripStringsAndComments(code: string): string {
   return code.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.)*"|`[^`]*`/g, (m) => ' '.repeat(m.length))
 }
 
-const RUNTIME_NAMES: Record<string, string> = { bigquery: 'BigQuery', postgres: 'PostgreSQL', postgresql: 'PostgreSQL', dbt: 'dbt', python: 'Python', looker: 'Looker', snowflake: 'Snowflake', duckdb: 'DuckDB', mysql: 'MySQL', sqlite: 'SQLite' }
+const RUNTIME_NAMES: Record<string, string> = {
+  bigquery: 'BigQuery',
+  postgres: 'PostgreSQL',
+  postgresql: 'PostgreSQL',
+  dbt: 'dbt',
+  python: 'Python',
+  looker: 'Looker',
+  snowflake: 'Snowflake',
+  duckdb: 'DuckDB',
+  mysql: 'MySQL',
+  sqlite: 'SQLite',
+}
 export const runtimeName = (r: string) => RUNTIME_NAMES[r.toLowerCase()] ?? r
 
 /**
@@ -136,7 +155,8 @@ export function sqlLiteral(value: string, type: string, runtime = ''): string {
   const quoted = d.backslash ? `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` : `'${v.replace(/'/g, "''")}'`
   if (d.typed && t === 'date') return `DATE ${quoted}`
   // As typed (ISO 8601 with T is read by all of them); BigQuery has a DATETIME type of its own.
-  if (d.typed && (t === 'timestamp' || t === 'datetime')) return `${t === 'datetime' && runtime.trim().toLowerCase() === 'bigquery' ? 'DATETIME' : 'TIMESTAMP'} ${quoted}`
+  if (d.typed && (t === 'timestamp' || t === 'datetime'))
+    return `${t === 'datetime' && runtime.trim().toLowerCase() === 'bigquery' ? 'DATETIME' : 'TIMESTAMP'} ${quoted}`
   return quoted
 }
 
@@ -167,7 +187,11 @@ export function canonicalSql(sql: string): string {
   }
   parts.push(rest.slice(last).toLowerCase())
   rest = parts.join('')
-  return rest.replace(/\s+/g, ' ').replace(/\s*([(),=<>+*/-])\s*/g, '$1').replace(/;\s*$/, '').trim()
+  return rest
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([(),=<>+*/-])\s*/g, '$1')
+    .replace(/;\s*$/, '')
+    .trim()
 }
 
 export interface Check {
@@ -193,7 +217,13 @@ function resultValue(result: unknown): unknown {
  * given the value you were shown, it's the receipt's result. Parameter values aren't
  * checked — the runner binds them (as in the reference attester).
  */
-export function checkReceipt(spec: ComputationSpec, code: string | undefined, receiptText: string, claimed = '', values: Record<string, string> = {}): { ok: boolean; checks: Check[] } {
+export function checkReceipt(
+  spec: ComputationSpec,
+  code: string | undefined,
+  receiptText: string,
+  claimed = '',
+  values: Record<string, string> = {},
+): { ok: boolean; checks: Check[] } {
   let receipt: Record<string, unknown>
   try {
     const parsed = JSON.parse(receiptText)
@@ -205,7 +235,11 @@ export function checkReceipt(spec: ComputationSpec, code: string | undefined, re
   const checks: Check[] = []
   const missing = spec.executor.receipt.filter((f) => !(f in receipt))
   if (spec.executor.receipt.length)
-    checks.push(missing.length ? { ok: false, label: `Missing ${missing.join(', ')}`, detail: `The executor returns ${spec.executor.receipt.join(', ')}.` } : { ok: true, label: `Has ${spec.executor.receipt.join(', ')}` })
+    checks.push(
+      missing.length
+        ? { ok: false, label: `Missing ${missing.join(', ')}`, detail: `The executor returns ${spec.executor.receipt.join(', ')}.` }
+        : { ok: true, label: `Has ${spec.executor.receipt.join(', ')}` },
+    )
   const ranKey = ['executed_sql', 'compiled_sql'].find((k) => typeof receipt[k] === 'string')
   const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()))
   if (ranKey && code !== undefined) {
@@ -214,31 +248,53 @@ export function checkReceipt(spec: ComputationSpec, code: string | undefined, re
     const same = ran === canonicalSql(code)
     const bound = Object.keys(given).length > 0 && ran === canonicalSql(bindParameters(code, spec.parameters, given, spec.runtime))
     checks.push(
-      same ? { ok: true, label: 'The SQL that ran is this computation' }
-      : bound ? { ok: true, label: 'The SQL that ran is this computation, with your values' }
-      : { ok: false, label: 'The SQL that ran isn’t this computation', detail: `${ranKey} differs from the sanctioned SQL${Object.keys(given).length ? ', with or without your values' : ''} (ignoring comments, spacing and keyword case).` },
+      same
+        ? { ok: true, label: 'The SQL that ran is this computation' }
+        : bound
+          ? { ok: true, label: 'The SQL that ran is this computation, with your values' }
+          : {
+              ok: false,
+              label: 'The SQL that ran isn’t this computation',
+              detail: `${ranKey} differs from the sanctioned SQL${Object.keys(given).length ? ', with or without your values' : ''} (ignoring comments, spacing and keyword case).`,
+            },
     )
-  } else if (!ranKey) checks.push({ ok: false, label: 'No executed_sql or compiled_sql to compare', detail: 'Without the SQL that ran, it can’t be checked against the computation.' })
+  } else if (!ranKey)
+    checks.push({
+      ok: false,
+      label: 'No executed_sql or compiled_sql to compare',
+      detail: 'Without the SQL that ran, it can’t be checked against the computation.',
+    })
   // Parameter values the receipt reports (`parameters` / `params`), against the ones you entered.
   const reported = [receipt.parameters, receipt.params].find((v) => v && typeof v === 'object' && !Array.isArray(v)) as Record<string, unknown> | undefined
   if (reported && Object.keys(given).length) {
     const differ = Object.entries(given).filter(([k, v]) => k in reported && String(reported[k]).trim() !== v.trim())
     const absent = Object.keys(given).filter((k) => !(k in reported))
     checks.push(
-      differ.length ? { ok: false, label: `The run used other values for ${differ.map(([k]) => k).join(', ')}`, detail: differ.map(([k]) => `${k}: ${JSON.stringify(reported[k])}`).join('; ') }
-      : absent.length ? { ok: false, label: `The receipt doesn’t say what ${absent.join(', ')} was` }
-      : { ok: true, label: 'The run used your values' },
+      differ.length
+        ? {
+            ok: false,
+            label: `The run used other values for ${differ.map(([k]) => k).join(', ')}`,
+            detail: differ.map(([k]) => `${k}: ${JSON.stringify(reported[k])}`).join('; '),
+          }
+        : absent.length
+          ? { ok: false, label: `The receipt doesn’t say what ${absent.join(', ')} was` }
+          : { ok: true, label: 'The run used your values' },
     )
   }
   if (claimed.trim()) {
     if (!('result' in receipt)) checks.push({ ok: false, label: 'No result to compare the value with' })
     else {
       const v = resultValue(receipt.result)
-      const num = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' && !Number.isNaN(Number(x.replace(/,/g, ''))) ? Number(x.replace(/,/g, '')) : null)
+      const num = (x: unknown) =>
+        typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' && !Number.isNaN(Number(x.replace(/,/g, ''))) ? Number(x.replace(/,/g, '')) : null
       const a = num(claimed)
       const b = num(v)
       const same = a !== null && b !== null ? a === b : String(v) === claimed.trim()
-      checks.push(same ? { ok: true, label: 'The value matches the receipt’s result' } : { ok: false, label: 'The value doesn’t match the receipt’s result', detail: `The receipt says ${JSON.stringify(v)}.` })
+      checks.push(
+        same
+          ? { ok: true, label: 'The value matches the receipt’s result' }
+          : { ok: false, label: 'The value doesn’t match the receipt’s result', detail: `The receipt says ${JSON.stringify(v)}.` },
+      )
     }
   }
   return { ok: checks.every((c) => c.ok), checks }

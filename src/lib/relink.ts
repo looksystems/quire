@@ -109,10 +109,12 @@ export function planEdits(
 ): LineEdit[] {
   const map = mover(from, to)
   // The index still has the old paths: resolve there, then follow the move.
-  const after = resolve && ((t: string, f: string) => {
-    const r = resolve(t, f)
-    return r && map(r)
-  })
+  const after =
+    resolve &&
+    ((t: string, f: string) => {
+      const r = resolve(t, f)
+      return r && map(r)
+    })
   const edits: LineEdit[] = []
   const seen = new Set<string>()
   for (const l of links) {
