@@ -6,7 +6,7 @@ Quire works with Markdown files (`.md`, `.markdown` and the other usual extensio
 
 - **A folder:** File › Open Folder… (⌥⌘O). The sidebar lists its notes, and links, search and backlinks cover all of them.
 - **A single note:** File › Open File… (⇧⌘O), double-click it in Finder (once Quire is your Markdown app), or use Open With › Quire. Quire still loads the note's folder in the background, so its links and search work; the sidebar starts hidden — ⌘\ shows it.
-- **Drag and drop:** drop a file or folder on the start screen or on a window. Several at once open in tabs.
+- **Drag and drop:** drop a file or folder on the start screen, on a window, or on Quire in the Dock (which opens it in an empty window if there is one, else as a tab). Several at once open in tabs.
 - **From the Terminal:** `open -a Quire notes/` or `open -a Quire README.md`.
 - **Recent:** File › Open Recent, or the list on the start screen. Every window shares it; remove an entry with its ×, or clear the list.
 

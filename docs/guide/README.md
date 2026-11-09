@@ -19,7 +19,7 @@ This guide is itself a folder of Markdown. Help › Quire User Guide opens it in
 
 ## In a hurry?
 
-- **Open a folder** of notes with ⌥⌘O, or drop it on the window. **Open one note** with ⇧⌘O, or double-click it in Finder.
+- **Open a folder** of notes with ⌥⌘O, or drop it on the window or the Dock icon. **Open one note** with ⇧⌘O, or double-click it in Finder.
 - **Jump to any note** with ⌘O and a few letters of its name.
 - **Search everything** with ⇧⌘F.
 - **Edit** the note you're reading with ⌥⌘U, and save with ⌘S.
